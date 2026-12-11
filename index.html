@@ -142,7 +142,7 @@ dialog .row>*{flex:1 1 140px}
       <label class="sl" for="zoom">大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
       <label class="sl" for="rot">かたむき<input type="range" id="rot" min="-180" max="180" step="1"></label>
       <label class="sl" for="name">名前<input type="text" id="name" maxlength="14" placeholder="なくてもOK"></label>
-      <p class="hint">枠の中でドラッグすると位置、別の枠までドラッグすると順番の入れ替え、右下の緑の丸か2本指で大きさが変わります。Deleteキーで消せます。</p>
+      <p class="hint">枠の中でドラッグすると位置、別の枠までドラッグすると順番の入れ替え、右下の緑の丸か2本指で大きさが変わります。右上の✖かDeleteキーで消せます。</p>
       <div class="row">
        <button type="button" id="cut">背景を消す</button>
        <button type="button" id="prev">前の場所と交換</button>
@@ -316,6 +316,15 @@ function drawFree(x,it,k,keep){const d=fdim(it);x.save();x.translate(it.cx*k,it.
  drawItem(x,{src:it.src,z:1,r:0,x:0,y:0,name:''},{x:-d.w/2,y:-d.h/2,w:d.w,h:d.h},k,keep,fshape(it));x.restore()}
 const rot2=(x,y,deg)=>{const a=deg*Math.PI/180;return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]};
 const knob=it=>{const d=fdim(it),[x,y]=rot2(d.w/2+1,d.h/2+1,it.r),[W,H]=size();return {x:Math.max(3,Math.min(W-3,it.cx+x)),y:Math.max(3,Math.min(H-3,it.cy+y))}};
+// 画像の右上の✖。画面上でいつも同じくらいの大きさにする(uは画面の1ピクセルが何ミリか)
+const px1=()=>size()[0]/($('cv').getBoundingClientRect().width||400);
+function closers(){const u=px1(),[W,H]=size();
+ if(st.mode==='free'){const it=st.free[st.sel];if(!it)return [];const d=fdim(it),[x,y]=rot2(d.w/2+1,-d.h/2-1,it.r),r=10*u;return [{i:st.sel,x:Math.max(r+.5,Math.min(W-r-.5,it.cx+x)),y:Math.max(r+.5,Math.min(H-r-.5,it.cy+y)),r,hit:18*u}]}
+ return slots().flatMap((s,i)=>{if(!st.items[i])return [];const m=Math.min(s.w,s.h),r=Math.min(10*u,m*.2);return [{i,x:s.x+s.w-r*.5,y:s.y+r*.5,r,hit:Math.max(r,Math.min(18*u,m*.36))}]})}
+function xhit(p){let b=null,bd=1e9;for(const c of closers()){const d=Math.hypot(p.x-c.x,p.y-c.y);if(d<=c.hit&&d<bd){b=c;bd=d}}
+ if(b){const q=st.mode==='free'?st.free[st.sel]&&knob(st.free[st.sel]):st.items[st.sel]&&gcorner();if(q&&Math.hypot(p.x-q.x,p.y-q.y)<bd)return null}
+ return b}
+function drawClosers(x,k){x.save();x.lineCap='round';for(const c of closers()){const a=c.r*.36;x.beginPath();x.arc(c.x*k,c.y*k,c.r*k,0,7);x.fillStyle='#2b1a33';x.fill();x.lineWidth=c.r*.16*k;x.strokeStyle='#fff';x.stroke();x.lineWidth=c.r*.22*k;x.beginPath();x.moveTo((c.x-a)*k,(c.y-a)*k);x.lineTo((c.x+a)*k,(c.y+a)*k);x.moveTo((c.x+a)*k,(c.y-a)*k);x.lineTo((c.x-a)*k,(c.y+a)*k);x.stroke()}x.restore()}
 function fhit(p){const u=size()[0]/$('cv').getBoundingClientRect().width,c=st.free[st.sel];
  if(c){const q=knob(c);if(Math.hypot(p.x-q.x,p.y-q.y)<22*u)return 'knob'}
  for(let i=st.free.length-1;i>=0;i--){const it=st.free[i],d=fdim(it),[x,y]=rot2(p.x-it.cx,p.y-it.cy,-it.r);if(Math.abs(x)<=Math.max(d.w/2,10*u)&&Math.abs(y)<=Math.max(d.h/2,10*u))return i}
@@ -403,7 +412,7 @@ function paint(x,k,preview){
 
 let lifted=null,queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;const [W,H]=size(),cv=$('cv');const k=1100/Math.max(W,H);const w=Math.round(W*k),h=Math.round(H*k);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
- paint(cv.getContext('2d'),k,true)})}
+ const x=cv.getContext('2d');paint(x,k,true);if(!lifted)drawClosers(x,k)})}
 const gcorner=()=>{const s=slots()[st.sel];return s&&{x:s.x+s.w,y:s.y+s.h}};
 // 選んだ画像の大きさのつまみをそろえる
 function zsync(){const fr=st.mode==='free',it=fr?st.free[st.sel]:st.items[st.sel],q=$('qz');$('quick').hidden=!it;if(!it)return;
@@ -517,6 +526,13 @@ addEventListener('keydown',e=>{const tg=e.target.matches?e.target:document.body;
 
 const at=(cx,cy)=>{const r=$('cv').getBoundingClientRect(),[W,H]=size(),x=(cx-r.left)/r.width*W,y=(cy-r.top)/r.height*H;return {x,y,i:slots().findIndex(s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y<=s.y+s.h+1)}};
 let drag=null;const cv=$('cv'),pts=new Map();
+// ✖を押して、同じ✖の上で離したら消す
+let xd=null,xt=0;
+cv.addEventListener('pointerdown',e=>{if(xd){e.stopImmediatePropagation();return}if(e.button||gz||gp.size||fd)return;const c=xhit(at(e.clientX,e.clientY));if(c){xd={id:e.pointerId,i:c.i};e.stopImmediatePropagation()}});
+cv.addEventListener('pointermove',e=>{if(xd){e.stopImmediatePropagation();return}if(e.pointerType==='mouse'&&!e.buttons&&xhit(at(e.clientX,e.clientY))){cv.style.cursor='pointer';e.stopImmediatePropagation()}});
+cv.addEventListener('pointerup',e=>{if(!xd)return;e.stopImmediatePropagation();if(e.pointerId!==xd.id)return;const i=xd.i;xd=null;if(xhit(at(e.clientX,e.clientY))?.i!==i)return;
+ push();if(st.mode==='free')st.free.splice(i,1);else st.items[i]=null;st.sel=-1;xt=Date.now();refresh();say('消しました。「元に戻す」で戻せます。')});
+for(const t of ['pointercancel','pointerleave'])cv.addEventListener(t,e=>{if(xd&&e.pointerId===xd.id)xd=null});
 // 選んである画像の上だけ、スクロールせずに動かせる
 cv.addEventListener('touchstart',e=>{const p=at(e.touches[0].clientX,e.touches[0].clientY);if(st.mode==='free'){if(pts.size||fhit(p)!==-1)e.preventDefault();return}if(st.items[st.sel]&&(e.touches.length>1||onKnob(p))){e.preventDefault();return}if(p.i>=0&&p.i===st.sel&&st.items[p.i])e.preventDefault()},{passive:false});
 // はめこみ: 緑の丸か2本指で大きさを変える
@@ -567,9 +583,10 @@ cv.addEventListener('pointermove',e=>{if(!drag?.it||!(drag.was||drag.mouse))retu
  else{drag.it.x=drag.ox;drag.it.y=drag.oy;lifted={i:drag.i,to:p.i,dx,dy}}
  draw()});
 cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(st.mode==='free')return;const l=lifted;lifted=null;if(l&&d){if(l.to>=0){[st.items[l.i],st.items[l.to]]=[st.items[l.to]??null,st.items[l.i]];st.sel=l.to}refresh();return}if(d?.moved)later();if(!d||d.it)return;if(at(e.clientX,e.clientY).i===d.i){st.sel=d.i;refresh();tell()}});
-cv.addEventListener('dblclick',e=>{if(st.mode==='free'){if(!st.free.length)pick(-1);return}const i=at(e.clientX,e.clientY).i;if(i>=0&&!st.items[i])pick(i)});
+cv.addEventListener('dblclick',e=>{if(Date.now()-xt<800)return;if(st.mode==='free'){if(!st.free.length)pick(-1);return}const i=at(e.clientX,e.clientY).i;if(i>=0&&!st.items[i])pick(i)});
 cv.addEventListener('pointercancel',()=>{drag=null;if(lifted){lifted=null;draw()}});
 const desk=$('desk');
+addEventListener('resize',draw);
 addEventListener('dragover',e=>{e.preventDefault();desk.classList.add('over')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)desk.classList.remove('over')});
 addEventListener('drop',e=>{e.preventDefault();desk.classList.remove('over');if(e.dataTransfer.files.length){target=-1;dropAt=null;if(e.target===cv){const p=at(e.clientX,e.clientY);if(st.mode==='free')dropAt=p;if(p.i>=0)target=p.i}put(e.dataTransfer.files)}});
