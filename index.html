@@ -43,6 +43,13 @@ button:disabled{opacity:.4;cursor:default}
 .mode :checked+span{background:var(--sun)}
 .prompt{background:#fff;border-radius:28px;padding:20px;display:grid;gap:14px}
 .prompt h2{font-size:22px}
+.trio{display:flex;justify-content:center;align-items:flex-end;gap:clamp(8px,3vw,36px);background:var(--pinkS);border-radius:22px;padding:22px clamp(12px,4vw,36px) 16px}
+.trio img{display:block;height:auto;transform-origin:50% 100%;animation:yura 2.6s ease-in-out infinite alternate;filter:drop-shadow(0 3px 4px rgba(43,24,48,.18))}
+.trio img:nth-child(1){width:min(31%,190px)}
+.trio img:nth-child(2){width:min(28%,171px);animation-duration:2.2s;animation-delay:-1.3s}
+.trio img:nth-child(3){width:min(25%,153px);animation-duration:2.9s;animation-delay:-.7s}
+@keyframes yura{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){.trio img{animation:none}}
 .code{border:2px solid var(--ink);border-radius:18px;overflow:hidden}
 .codebar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 16px;background:var(--mint);border-bottom:2px solid var(--ink);font:700 15px var(--round)}
 .codebar button{flex:none;min-width:10em}
@@ -118,6 +125,7 @@ dialog .row>*{flex:1 1 140px}
   <div class="opts mode" id="o-mode" role="group" aria-label="作り方"></div>
   <div class="prompt" id="ppane" hidden>
    <h2>🐑ひつじの着ぐるみシール</h2>
+   <div class="trio" role="img" aria-label="ひつじの着ぐるみを着た、きぐるみトリオのシール"><img src="trio-usakko.webp" width="357" height="371" alt=""><img src="trio-mikko.webp" width="321" height="352" alt=""><img src="trio-banakko.webp" width="287" height="419" alt=""></div>
    <p>コピーして、キャラ画像といっしょに画像生成AIへ貼り付けてください。</p>
    <div class="code"><div class="codebar"><span>プロンプト</span><button type="button" class="main" id="pcopy" aria-live="polite">コピーする</button></div>
 <pre id="ptext" tabindex="0" aria-label="プロンプトの本文"># 役割
