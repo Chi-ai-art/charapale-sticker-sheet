@@ -41,6 +41,12 @@ button:disabled{opacity:.4;cursor:default}
 .mode{margin-bottom:14px}
 .mode span{background:#fff;border-color:#fff;padding:6px 22px;font-family:var(--round);font-size:17px}
 .mode :checked+span{background:var(--sun)}
+.prompt{background:#fff;border-radius:28px;padding:20px;display:grid;gap:14px}
+.prompt h2{font-size:22px}
+.code{border:2px solid var(--ink);border-radius:18px;overflow:hidden}
+.codebar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 16px;background:var(--mint);border-bottom:2px solid var(--ink);font:700 15px var(--round)}
+.codebar button{flex:none;min-width:10em}
+.code pre{margin:0;padding:16px;max-height:min(60vh,560px);overflow:auto;background:var(--bg);font:14px/1.75 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
 .work{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:start}
 .stage{position:sticky;top:16px}
 .desk{border-radius:28px;padding:20px;background:var(--pinkS);display:grid;place-items:center}
@@ -110,7 +116,72 @@ dialog .row>*{flex:1 1 140px}
  <div class="in">
   <div class="head"><h1>キャラパレ🌟ステッカーシート</h1><p>キャラ画像をはめこんで、コンビニでシールにしよう！</p></div>
   <div class="opts mode" id="o-mode" role="group" aria-label="作り方"></div>
-  <div class="work">
+  <div class="prompt" id="ppane" hidden>
+   <h2>🐑ひつじの着ぐるみシール</h2>
+   <p>コピーして、キャラ画像といっしょに画像生成AIへ貼り付けてください。</p>
+   <div class="code"><div class="codebar"><span>プロンプト</span><button type="button" class="main" id="pcopy" aria-live="polite">コピーする</button></div>
+<pre id="ptext" tabindex="0" aria-label="プロンプトの本文"># 役割
+
+あなたは、ゆるくて味のある手描きイラストと、キャラクターシールの制作を得意とするイラストレーターです。
+
+# タスク
+
+添付されたキャラクターを、もこもこのひつじの着ぐるみに変身させ、へたうまな手描き風のダイカットシールイラストを作成してください。
+
+# キャラクター・衣装のルール
+
+・元のキャラクターの顔、髪型、体型、個性、人数を維持する。
+・全身を包み込むような、もこもこのひつじの着ぐるみを着せる。
+・垂れ耳、短い耳、くるんとした角、小さなしっぽなどを取り入れる。
+・白、アイボリー、クリーム、ベージュ、淡いグレー、ブラウンなど、やさしい色合いを使用する。
+・着ぐるみの配色や耳の形はランダムに選ぶ。
+・元のキャラクターのイメージカラーを衣装に取り入れてもよい。
+・ひつじそのものに変えるのではなく、元のキャラクターがひつじの着ぐるみを着ている姿にする。
+・複数のキャラクターがいる場合は、それぞれ異なる着ぐるみを着せる。
+・キャラクター設定資料や三面図の場合は、同じキャラクターを重複して描かない。
+
+# イラストスタイル
+
+・味のあるへたうまイラスト（落書き風）で描く。
+・太い黒マジックで一気に描いたような、ガタガタで太さが均一でない線。
+・輪郭や形はわざと少しいびつにする。
+・手足の長さや目の位置がちょっとズレていてもよい。
+・塗りは線から少しはみ出すくらいのベタ塗り。
+・黒い輪郭線と白を除き、色数は2〜3色まで。
+・羊毛のもこもこ感は、不揃いな丸い曲線の輪郭で表現する。
+・着ぐるみの内側には、羊毛を表すぐるぐる模様や細かな線を描き込まない。
+・上手く見せようとしない。でも何が描いてあるかは一目で分かるようにする。
+・ゆるさ、脱力感、素朴さ、手描きならではの愛嬌を大切にする。
+
+# シールのデザイン
+
+・イラストの外側に沿って、少し太めの白いふちどりをつける。
+・キャラクターの形に沿ってカットされたダイカットシール風にする。
+・白いふちどりは途切れないようにする。
+・複数のキャラクターは、それぞれ独立したシールにする。
+・シール同士が重ならないように、十分な余白を設ける。
+・シール全体が見えるように配置し、画像の端で切れないようにする。
+・白いふちどりが分かりやすいように、背景は淡いグレーの無地にする。
+
+# 禁止事項
+
+・リアルな羊毛フェルト表現
+・3D、立体的な表現
+・グラデーション、影、光沢
+・きれいすぎる均一な線
+・細かすぎる描き込み
+・羊毛を表すぐるぐる模様
+・元のキャラクターの特徴を失うこと
+・キャラクターそのものをひつじに変えること
+・不要な文字や装飾の追加
+
+# 出力
+
+もこもこのひつじの着ぐるみを着た、ゆるくてちょっぴりシュールなへたうまシールイラストを1枚生成してください。
+
+思わず集めたくなるような、素朴で愛嬌たっぷりのステッカーに仕上げてください。</pre></div>
+  </div>
+  <div class="work" id="work">
    <div class="stage">
     <div class="desk" id="desk"><canvas id="cv" role="img" aria-label="ステッカーシートのプレビュー"></canvas></div>
     <div id="quick" hidden><label class="sl" for="qz">大きさ<input type="range" id="qz" step="0.01"></label><div class="row" id="qrow"><button type="button" id="qfit">全体を見せる</button><button type="button" id="qfull">枠いっぱいにする</button></div></div>
@@ -439,6 +510,7 @@ $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシ�
   if(f){$('fz').max=Math.max(W,H);$('tset').hidden=!f.text;$('fcut').hidden=!!f.text;$('fcut').textContent=f.orig?'背景を戻す':'背景を消す';if(f.text){$('tv').value=f.text;$('tc').value=f.col}
    $('fup').disabled=st.sel===st.free.length-1;$('fdown').disabled=!st.sel}
   fsync()}
+ if(!$('ppane').hidden)$('mode-prompt').checked=true;
  zsync();draw();later()}
 
 // ---- 途中のシートをこの端末に残す(IndexedDB)
@@ -617,6 +689,15 @@ $('make').onclick=async()=>{
 $('close').onclick=()=>$('dlg').close();
 
 radios('o-mode','mode',[['grid','はめこみ'],['free','自由に置く']]);
+// ---- 🐑プロンプト: シートの作りかけには触らず、見た目だけ切り替える
+$('o-mode').insertAdjacentHTML('beforeend','<label><input type="radio" name="mode" id="mode-prompt" value="prompt"><span>🐑プロンプト</span></label>');
+$('o-mode').addEventListener('change',e=>{const v=e.target.value,on=v==='prompt';$('ppane').hidden=!on;$('work').hidden=on;if(on||v===st.mode){e.stopPropagation();refresh()}},true);
+// プロンプトを見ているあいだは、隠れているシートを動かさない
+for(const t of ['keydown','paste','dragover','drop'])addEventListener(t,e=>{if($('ppane').hidden)return;e.stopImmediatePropagation();if(t[0]==='d')e.preventDefault()},true);
+let ptimer=0;
+$('pcopy').onclick=async()=>{const b=$('pcopy'),pre=$('ptext');let ok=true;
+ try{await navigator.clipboard.writeText(pre.textContent)}catch(e){const g=getSelection();g.selectAllChildren(pre);ok=document.execCommand('copy');if(ok)g.removeAllRanges()}
+ b.textContent=ok?'コピーしました！':'Ctrl+C でコピー';clearTimeout(ptimer);ptimer=setTimeout(()=>{b.textContent='コピーする'},2500)};
 radios('o-paper','paper',[['L','L判','8.9×12.7cm<br>200円'],['S','スクエア','12.7×12.7cm<br>250円'],['L2','2L判','12.7×17.8cm<br>300円']]);
 radios('o-dir','dir',[['tate','たて'],['yoko','よこ']]);
 radios('o-lay','lay',[['4','4'],['6','6'],['9','9'],['12','12'],['16','16'],['20','20'],['mix','大1＋小3']]);
