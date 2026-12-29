@@ -202,6 +202,7 @@ dialog .row>*{flex:1 1 140px}
      <button type="button" id="add">画像を入れる</button>
      <button type="button" id="paste">コピー画像を貼り付け</button>
      <button type="button" id="mv" aria-pressed="false">枠を動かす</button>
+     <button type="button" id="rmslot" hidden>この枠を消す</button>
      <button type="button" id="auto" hidden>自動で並べ直す</button>
      <button type="button" id="undo" disabled>元に戻す</button>
      <button type="button" id="clear">全部はずす</button>
@@ -233,7 +234,7 @@ dialog .row>*{flex:1 1 140px}
       <label class="sl" for="zoom">絵の大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
       <label class="sl" for="rot">かたむき<input type="range" id="rot" min="-180" max="180" step="1"></label>
       <label class="sl" for="name">名前<input type="text" id="name" maxlength="14" placeholder="なくてもOK"></label>
-      <p class="hint">右下の緑の丸で、枠ごと大きさが変わります。中の絵だけ変えるときは「絵の大きさ」か2本指で。枠の中でドラッグすると絵の位置、別の枠までドラッグすると入れ替え、何もない所までドラッグすると枠ごと動きます。右上の✖かDeleteキーで消せます。</p>
+      <p class="hint">上下左右の緑のつまみで、枠がその方向に伸び縮みします。右下の丸なら、たてよこ一緒に変わります。中の絵だけ変えるときは「絵の大きさ」か2本指で。枠の中でドラッグすると絵の位置、別の枠までドラッグすると入れ替え、何もない所までドラッグすると枠ごと動きます。右上の✖かDeleteキーで画像が消えます。枠ごと消すときは「この枠を消す」を押します。</p>
       <div class="row">
        <button type="button" id="cut">背景を消す</button>
        <button type="button" id="prev">前の場所と交換</button>
@@ -441,9 +442,9 @@ const rot2=(x,y,deg)=>{const a=deg*Math.PI/180;return [x*Math.cos(a)-y*Math.sin(
 const knob=it=>{const d=fdim(it),[x,y]=rot2(d.w/2+1,d.h/2+1,it.r),[W,H]=size();return {x:Math.max(3,Math.min(W-3,it.cx+x)),y:Math.max(3,Math.min(H-3,it.cy+y))}};
 // 画像の右上の✖。画面上でいつも同じくらいの大きさにする(uは画面の1ピクセルが何ミリか)
 const px1=()=>size()[0]/($('cv').getBoundingClientRect().width||400);
-function closers(){if(edit)return [];const u=px1(),[W,H]=size();
+function closers(){const u=px1(),[W,H]=size();
  if(isF()){const it=fcur();if(!it)return [];const d=fdim(it),[x,y]=rot2(d.w/2+1,-d.h/2-1,it.r),r=10*u;return [{i:st.sel,x:Math.max(r+.5,Math.min(W-r-.5,it.cx+x)),y:Math.max(r+.5,Math.min(H-r-.5,it.cy+y)),r,hit:18*u}]}
- return slots().flatMap((s,i)=>{if(!st.items[i])return [];const m=Math.min(s.w,s.h),r=Math.min(10*u,m*.2);return [{i,x:s.x+s.w-r*.5,y:s.y+r*.5,r,hit:Math.max(r,Math.min(18*u,m*.36))}]})}
+ return slots().flatMap((s,i)=>{if(!st.items[i]&&!edit&&(st.onX||i!==st.sel))return [];const m=Math.min(s.w,s.h),r=Math.min(10*u,m*.2);return [{i,x:s.x+s.w-r*.5,y:s.y+r*.5,r,hit:Math.max(r,Math.min(18*u,m*.36))}]})}
 function xhit(p){let b=null,bd=1e9;for(const c of closers()){const d=Math.hypot(p.x-c.x,p.y-c.y);if(d<=c.hit&&d<bd){b=c;bd=d}}
  if(b){const q=isF()?fcur()&&knob(fcur()):st.sel>=0&&gcorner();if(q&&Math.hypot(p.x-q.x,p.y-q.y)<bd)return null}
  return b}
@@ -539,11 +540,15 @@ function paint(x,k,preview){
  if(preview&&st.onX&&fcur())drawPick(x,fcur(),k);
  if(preview&&spot){x.save();x.translate(spot.x*k,spot.y*k);x.beginPath();x.arc(0,0,4*k,0,7);x.fillStyle='rgba(255,207,58,.55)';x.fill();x.lineWidth=.5*k;x.strokeStyle='#2b1830';x.stroke();x.lineCap='round';x.lineWidth=.8*k;x.beginPath();x.moveTo(-1.8*k,0);x.lineTo(1.8*k,0);x.moveTo(0,-1.8*k);x.lineTo(0,1.8*k);x.stroke();x.restore()}
  if(lf){const a=ss[lf.i],t=lf.to!==lf.i&&ss[lf.to];x.save();if(t){x.fillStyle='rgba(255,207,58,.35)';x.fillRect((t.x-.8)*k,(t.y-.8)*k,(t.w+1.6)*k,(t.h+1.6)*k);x.strokeStyle='#e0a800';x.lineWidth=1.2*k;x.strokeRect((t.x-.8)*k,(t.y-.8)*k,(t.w+1.6)*k,(t.h+1.6)*k)}x.globalAlpha=.85;drawItem(x,st.items[lf.i],{...a,x:a.x+lf.dx,y:a.y+lf.dy},k,true);x.restore()}
- else if(preview&&!st.onX&&st.sel>=0&&ss[st.sel]){const s=ss[st.sel];x.save();x.strokeStyle='#17745a';x.lineWidth=.7*k;x.strokeRect((s.x-.8)*k,(s.y-.8)*k,(s.w+1.6)*k,(s.h+1.6)*k);{x.beginPath();x.arc((s.x+s.w)*k,(s.y+s.h)*k,x.canvas.width*.021,0,7);x.fillStyle='#17745a';x.fill();x.strokeStyle='#fff';x.lineWidth=.6*k;x.stroke()}x.restore()}}
+ else if(preview&&!st.onX&&st.sel>=0&&ss[st.sel]){const s=ss[st.sel];x.save();x.strokeStyle='#17745a';x.lineWidth=.7*k;x.strokeRect((s.x-.8)*k,(s.y-.8)*k,(s.w+1.6)*k,(s.h+1.6)*k);
+  {const q=x.canvas.width,b=q*.02;x.lineCap='round';for(const [cx,cy,v] of sides(s)){const l=Math.min(q*.05,(v?s.h:s.w)*k*.36)/2;for(const [lw,col] of [[b,'#fff'],[b*.62,'#17745a']]){x.lineWidth=lw;x.strokeStyle=col;x.beginPath();x.moveTo(cx*k-(v?0:l),cy*k-(v?l:0));x.lineTo(cx*k+(v?0:l),cy*k+(v?l:0));x.stroke()}}}
+  {x.beginPath();x.arc((s.x+s.w)*k,(s.y+s.h)*k,x.canvas.width*.021,0,7);x.fillStyle='#17745a';x.fill();x.strokeStyle='#fff';x.lineWidth=.6*k;x.stroke()}x.restore()}}
 
 let lifted=null,queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;const [W,H]=size(),cv=$('cv');const k=1100/Math.max(W,H);const w=Math.round(W*k),h=Math.round(H*k);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  const x=cv.getContext('2d');paint(x,k,true);if(!lifted)drawClosers(x,k)})}
+// 枠の4つの辺のつまみ [x, y, たての辺か, どの辺か]
+const sides=s=>[[s.x-.8,s.y+s.h/2,1,'l'],[s.x+s.w+.8,s.y+s.h/2,1,'r'],[s.x+s.w/2,s.y-.8,0,'t'],[s.x+s.w/2,s.y+s.h+.8,0,'b']];
 const gcorner=()=>{const s=slots()[st.sel];return s&&{x:s.x+s.w,y:s.y+s.h}};
 // 選んだ画像の大きさのつまみをそろえる
 function zsync(){const fr=isF(),it=fr?fcur():st.items[st.sel],q=$('qz');$('quick').hidden=!it;if(!it)return;
@@ -559,9 +564,9 @@ function refresh(){
  $('ed').hidden=!it;$('empty').hidden=!!it;$('undo').disabled=!hist.length;
  for(const r of document.getElementsByName('lay'))r.checked=r.value===st.lay;
  const mix=st.lay==='mix',cm=c=>`${(c.w/10).toFixed(1)}×${(c.h/10).toFixed(1)}cm`;$('mixset').hidden=!mix;$('cntrow').hidden=mix;
- $('bn').textContent=st.big;$('sn').textContent=st.small;$('bsize').value=st.wb;$('bless').disabled=st.big<2;$('sless').disabled=!st.small;$('bmore').disabled=$('smore').disabled=n>=MAX;
+ $('bn').textContent=st.big;$('sn').textContent=st.small;$('bsize').value=st.wb;$('bless').disabled=!st.big||n<2;$('sless').disabled=!st.small||n<2;$('bmore').disabled=$('smore').disabled=n>=MAX;
  const c0=slots()[0],cnt=st.items.filter(Boolean).length,out=st.items.slice(n).filter(Boolean).length;
- $('mm').textContent=`いま${n}枠・画像${cnt}枚。${mix?'大':'1枠'}は約${cm(c0)}${mix&&st.small?`、小は約${cm(slots()[st.big])}`:''}です。`+(out?`${out}枚が枠からはみ出して、印刷されません。`:'');
+ $('mm').textContent=`いま${n}枠・画像${cnt}枚。${mix&&st.big?'大':mix?'小':'1枠'}は約${cm(c0)}${mix&&st.big&&st.small?`、小は約${cm(slots()[st.big])}`:''}です。`+(out?`${out}枚が枠からはみ出して、印刷されません。`:'');
 $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシールをたくさん作りたいときに。',S:'ま四角の紙。使えない店舗もあります。',L2:'L判の約2倍。シールを大きくしたいときに。'}[st.paper];
  $('less').disabled=st.lay==='mix'||n<2;$('more').disabled=st.lay==='mix'||n>=MAX;$('fit').disabled=!cnt||st.lay==='mix';$('clear').disabled=!cnt&&!st.extra.length;
  document.getElementsByName('dir').forEach(r=>r.disabled=st.paper==='S');
@@ -576,7 +581,7 @@ $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシ�
   fsync()}
  if(!$('ppane').hidden)$('mode-prompt').checked=true;
  $('mv').hidden=fr;$('mv').textContent=edit?'動かすのを終わる':'枠を動かす';$('mv').setAttribute('aria-pressed',edit);$('auto').hidden=fr||!st.custom;
- $('bsl').hidden=!!st.custom||!st.small;
+ $('bsl').hidden=!!st.custom||!st.small||!st.big;$('rmslot').hidden=isF()||st.sel<0;$('rmslot').disabled=n<2;
  zsync();if(edit)$('quick').hidden=true;draw();later()}
 
 // ---- 途中のシートをこの端末に残す(IndexedDB)
@@ -619,7 +624,7 @@ $('less').onclick=()=>count(-1);$('more').onclick=()=>count(1);
 // 数を変えても、入れてある画像の大・小がなるべく変わらないようにする
 const mixn=(k,d)=>{push();const a={big:0,small:st.big}[k],all=st.big+st.small;
  while(st.items.length<all)st.items.push(null);
- if(d>0){if(k!=='small')st.items.splice(a+st[k],0,null);if(st.custom){const c=st.custom;c.length=all;c.splice(a+st[k],0,newRect(c[a+st[k]-1]||c[a+st[k]]||c[c.length-1],c))}}
+ if(d>0){if(k!=='small')st.items.splice(a+st[k],0,null);if(st.custom){const c=st.custom,z=k==='big'&&!st.big?1.6:1,l=c[a+st[k]-1]||c[a+st[k]]||c[c.length-1];c.length=all;c.splice(a+st[k],0,newRect({w:l.w*z,h:l.h*z},c))}}
  else{let e=-1;for(let i=a+st[k]-1;i>=a&&e<0;i--)if(!st.items[i])e=i;for(let i=a+st[k];i<all&&e<0;i++)if(!st.items[i])e=i;if(e>=0)st.items.splice(e,1);if(st.custom){st.custom.length=all;st.custom.splice(e>=0?e:all-1,1)}}
  st[k]+=d;if(!st.onX)st.sel=-1;refresh()};
 for(const [b,k,d] of [['bless','big',-1],['bmore','big',1],['sless','small',-1],['smore','small',1]])$(b).onclick=()=>mixn(k,d);
@@ -668,7 +673,7 @@ addEventListener('keydown',e=>{const tg=e.target.matches?e.target:document.body;
  const gone=k==='Delete'||k==='Backspace';
  const go={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
  if(edit&&go&&st.sel>=0&&!tg.matches('input')){e.preventDefault();if(e.repeat)st.custom||own();else own();const c=st.custom[st.sel];c.x+=go[0];c.y+=go[1];inPaper(c);refresh();return}
- if(!isF()){if(gone&&st.items[st.sel]){e.preventDefault();push();st.items[st.sel]=null;refresh();say('消しました。「元に戻す」か Ctrl+Z で戻せます。')}return}
+ if(!isF()){if(gone&&st.sel>=0&&(edit||!st.items[st.sel])){e.preventDefault();if(!e.repeat)rmSlot(st.sel);return}if(gone&&st.items[st.sel]){e.preventDefault();push();st.items[st.sel]=null;refresh();say('消しました。「元に戻す」か Ctrl+Z で戻せます。')}return}
  const it=fcur();if(!it)return;
  if(gone){e.preventDefault();fdel();say('消しました。「元に戻す」か Ctrl+Z で戻せます。');return}
  if(tg.matches('input'))return;
@@ -679,10 +684,24 @@ const hitSlot=(x,y)=>{const ss=slots(),on=s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y
 let drag=null;const cv=$('cv'),pts=new Map();
 // ---- 枠を動かす: ドラッグで移動、緑の丸で大きさ
 let fm=null;
-const onDot=p=>{const c=st.sel>=0&&gcorner();return !!c&&Math.hypot(p.x-c.x,p.y-c.y)<20*px1()};
-const setEdit=v=>{edit=v;st.onX=false;st.sel=-1;spot=null;fm=null;say(v?'枠をドラッグで動かせます。押した枠の右下の緑の丸で、大きさが変わります。':'');refresh()};
+// 右下の丸なら 'c'、辺のつまみなら 'l' 'r' 't' 'b'、どれでもなければ ''
+const onDot=p=>{const s=st.sel>=0&&slots()[st.sel];if(!s)return '';const u=px1(),d=Math.hypot(p.x-s.x-s.w,p.y-s.y-s.h);if(d<Math.min(20*u,Math.max(10*u,Math.min(s.w,s.h)*.4)))return 'c';
+ for(const [cx,cy,v,k] of sides(s)){const a=Math.abs(v?p.x-cx:p.y-cy),b=Math.abs(v?p.y-cy:p.x-cx);if(a<Math.min(14*u,(v?s.w:s.h)*.25+.8)&&b<Math.min(24*u,(v?s.h:s.w)*.3))return k}
+ return d<20*u?'c':''};
+const CUR={c:'nwse-resize',l:'ew-resize',r:'ew-resize',t:'ns-resize',b:'ns-resize'};
+// 辺を動かすときも、ほかの枠や紙の余白にぴったりそろえる
+function snapEdge(v,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[MARGIN,P-MARGIN];
+ st.custom.slice(0,slots().length).forEach((o,i)=>{if(i!==skip){const a=o[axis],b=a+o[L];c.push(a,b,b+GAP,a-GAP)}});
+ let best=v,d=1;for(const t of c)if(Math.abs(t-v)<d){d=Math.abs(t-v);best=t}return best}
+const setEdit=v=>{edit=v;st.onX=false;st.sel=-1;spot=null;fm=null;say(v?'枠をドラッグで動かせます。押した枠の上下左右にある緑のつまみで、その方向に伸び縮みします。✖で枠ごと消えます。':'');refresh()};
 $('mv').onclick=()=>setEdit(!edit);
 $('auto').onclick=()=>{push();st.custom=null;refresh();say('自動で並べ直しました。「元に戻す」で戻せます。')};
+// 枠を1つ消す。ほかの枠と画像は、その場所のまま
+const rmSlot=i=>{const n=slots().length;if(i<0||i>=n)return;if(n<2){say('枠は1つ残ります。空きの枠は印刷されないので、そのままで大丈夫です。');return}
+ own();st.custom.length=n;st.custom.splice(i,1);st.items.splice(i,1);
+ if(st.lay==='mix')st[i<st.big?'big':'small']--;else st.lay=String(n-1);
+ st.sel=-1;refresh();say('枠を消しました。「元に戻す」で戻せます。')};
+$('rmslot').onclick=()=>{if(!isF())rmSlot(st.sel)};
 const own=()=>{push();$('undo').disabled=false;if(!st.custom)st.custom=slots().map(s=>({...s}))};
 // ほかの枠のはしや紙の余白に近づいたら、ぴったりそろえる
 function snapTo(v,len,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[[MARGIN,0],[P-MARGIN,len],[P/2,len/2]];
@@ -691,17 +710,23 @@ function snapTo(v,len,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w'
 const inPaper=c=>{const [W,H]=size();c.x=Math.max(0,Math.min(W-c.w,c.x));c.y=Math.max(0,Math.min(H-c.h,c.y))};
 cv.addEventListener('pointerdown',e=>{const p=at(e.clientX,e.clientY),dot=!isF()&&onDot(p);
  if(!edit&&!fm&&(!dot||e.button||gz||gp.size||drag||xd||xhit(p)))return;
+ if(xd||edit&&!fm&&!e.button&&xhit(p))return;
  e.stopImmediatePropagation();if(e.button||fm)return;
  if(!dot){st.sel=p.i;refresh();if(p.i<0)return}
  fm={id:e.pointerId,dot,p,c:{...slots()[st.sel]},moved:false};cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.clientX,e.clientY);
- if(!fm){if(e.pointerType==='mouse')cv.style.cursor=onDot(p)?'nwse-resize':p.i>=0?'move':'default';return}
+cv.addEventListener('pointermove',e=>{if(!xd&&!edit&&!fm&&!isF()&&!e.buttons&&e.pointerType==='mouse'){const p=at(e.clientX,e.clientY),d=onDot(p);if(d&&!xhit(p)){cv.style.cursor=CUR[d];e.stopImmediatePropagation();return}}
+ if(xd||!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.clientX,e.clientY);
+ if(!fm){if(e.pointerType==='mouse')cv.style.cursor=xhit(p)?'pointer':onDot(p)?CUR[onDot(p)]:p.i>=0?'move':'default';return}
  if(e.pointerId!==fm.id)return;const dx=p.x-fm.p.x,dy=p.y-fm.p.y;if(!fm.moved){if(Math.hypot(dx,dy)<.7)return;own();fm.moved=true}
  const c=st.custom[st.sel],[W,H]=size();
- if(fm.dot){c.w=Math.max(8,Math.min(W-c.x,fm.c.w+dx));c.h=Math.max(8,Math.min(H-c.y,fm.c.h+dy))}
+ if(fm.dot){const f=fm.c,d=fm.dot,i=st.sel;
+  if(d==='c'||d==='r')c.w=Math.max(8,Math.min(W,snapEdge(f.x+f.w+dx,'x',i))-f.x);
+  if(d==='c'||d==='b')c.h=Math.max(8,Math.min(H,snapEdge(f.y+f.h+dy,'y',i))-f.y);
+  if(d==='l'){c.x=Math.max(0,Math.min(f.x+f.w-8,snapEdge(f.x+dx,'x',i)));c.w=f.x+f.w-c.x}
+  if(d==='t'){c.y=Math.max(0,Math.min(f.y+f.h-8,snapEdge(f.y+dy,'y',i)));c.h=f.y+f.h-c.y}}
  else{c.x=snapTo(fm.c.x+dx,c.w,'x',st.sel);c.y=snapTo(fm.c.y+dy,c.h,'y',st.sel);inPaper(c)}
  draw()});
-for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();if(fm?.id!==e.pointerId)return;const m=fm.moved;fm=null;if(m)refresh()});
+for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(xd||!edit&&!fm)return;e.stopImmediatePropagation();if(fm?.id!==e.pointerId)return;const m=fm.moved;fm=null;if(m)refresh()});
 cv.addEventListener('dblclick',e=>{if(edit)e.stopImmediatePropagation()});
 cv.addEventListener('touchstart',e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.touches[0].clientX,e.touches[0].clientY);if(fm||p.i>=0||onDot(p))e.preventDefault()},{passive:false});
 // ✖を押して、同じ✖の上で離したら消す
@@ -709,6 +734,7 @@ let xd=null,xt=0;
 cv.addEventListener('pointerdown',e=>{if(xd){e.stopImmediatePropagation();return}if(e.button||gz||gp.size||fd)return;const c=xhit(at(e.clientX,e.clientY));if(c){xd={id:e.pointerId,i:c.i};e.stopImmediatePropagation()}});
 cv.addEventListener('pointermove',e=>{if(xd){e.stopImmediatePropagation();return}if(e.pointerType==='mouse'&&!e.buttons&&xhit(at(e.clientX,e.clientY))){cv.style.cursor='pointer';e.stopImmediatePropagation()}});
 cv.addEventListener('pointerup',e=>{if(!xd)return;e.stopImmediatePropagation();if(e.pointerId!==xd.id)return;const i=xd.i;xd=null;if(xhit(at(e.clientX,e.clientY))?.i!==i)return;
+ if(!isF()&&(edit||!st.items[i])){xt=Date.now();rmSlot(i);return}
  push();if(isF())F().splice(i,1);else st.items[i]=null;st.sel=-1;xt=Date.now();refresh();say('消しました。「元に戻す」で戻せます。')});
 for(const t of ['pointercancel','pointerleave'])cv.addEventListener(t,e=>{if(xd&&e.pointerId===xd.id)xd=null});
 // はめこみ: 押した場所が余白のかざりか枠かで、選ぶ相手を切り替える
