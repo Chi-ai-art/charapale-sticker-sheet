@@ -63,6 +63,7 @@ button:disabled{opacity:.4;cursor:default}
 #quick .row{padding-bottom:6px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .acts .main{flex:1 1 200px}
+.acts [aria-pressed=true]{background:var(--mint)}
 .msg{min-height:1.7em;margin-top:8px;font-weight:700;font-size:15px}
 .panel{background:#fff;border-radius:28px;padding:20px;display:grid;gap:18px}
 fieldset{border:0;margin:0;padding:0}
@@ -196,10 +197,12 @@ dialog .row>*{flex:1 1 140px}
   <div class="work" id="work">
    <div class="stage">
     <div class="desk" id="desk"><canvas id="cv" role="img" aria-label="ステッカーシートのプレビュー"></canvas></div>
-    <div id="quick" hidden><label class="sl" for="qz">大きさ<input type="range" id="qz" step="0.01"></label><div class="row" id="qrow"><button type="button" id="qfit">全体を見せる</button><button type="button" id="qfull">枠いっぱいにする</button></div></div>
+    <div id="quick" hidden><label class="sl" for="qz">絵の大きさ<input type="range" id="qz" step="0.01"></label><div class="row" id="qrow"><button type="button" id="qfit">全体を見せる</button><button type="button" id="qfull">枠いっぱいにする</button></div></div>
     <div class="acts">
      <button type="button" id="add">画像を入れる</button>
      <button type="button" id="paste">コピー画像を貼り付け</button>
+     <button type="button" id="mv" aria-pressed="false">枠を動かす</button>
+     <button type="button" id="auto" hidden>自動で並べ直す</button>
      <button type="button" id="undo" disabled>元に戻す</button>
      <button type="button" id="clear">全部はずす</button>
      <button type="button" class="main" id="make">印刷用の画像を作る</button>
@@ -214,10 +217,8 @@ dialog .row>*{flex:1 1 140px}
     <fieldset id="gridset"><legend>枠の数</legend><div class="opts" id="o-lay"></div>
      <div id="mixset" hidden>
       <div class="num"><span>大の数</span><button type="button" id="bless" aria-label="大を1つ減らす">−</button><output id="bn"></output><button type="button" id="bmore" aria-label="大を1つ増やす">＋</button></div>
-      <div class="num"><span>中の数</span><button type="button" id="mless" aria-label="中を1つ減らす">−</button><output id="mn"></output><button type="button" id="mmore" aria-label="中を1つ増やす">＋</button></div>
       <div class="num"><span>小の数</span><button type="button" id="sless" aria-label="小を1つ減らす">−</button><output id="sn"></output><button type="button" id="smore" aria-label="小を1つ増やす">＋</button></div>
-      <label class="sl" for="bsize">大の大きさ<input type="range" id="bsize" min="25" max="85" step="1"></label>
-      <label class="sl" for="msize" id="msl">中の大きさ<input type="range" id="msize" min="25" max="85" step="1"></label>
+      <label class="sl" for="bsize" id="bsl">大の大きさ<input type="range" id="bsize" min="1.5" max="6" step="0.1"></label>
      </div>
      <div class="row" id="cntrow" style="margin-top:8px"><button type="button" id="less" aria-label="枠を1つ減らす">−</button><button type="button" id="more" aria-label="枠を1つ増やす">＋</button><button type="button" id="fit">入れた数にそろえる</button></div>
      <p class="hint" id="mm" style="margin-top:6px"></p></fieldset>
@@ -229,10 +230,10 @@ dialog .row>*{flex:1 1 140px}
      <div class="slots" id="slots"></div>
      <p class="hint" id="empty">枠を押して選んでから、Ctrl+V で貼り付けるか「画像を入れる」を押します。入れた画像は、別の枠までドラッグすると入れ替わります。</p>
      <div id="ed" hidden style="display:grid;gap:10px">
-      <label class="sl" for="zoom">大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
+      <label class="sl" for="zoom">絵の大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
       <label class="sl" for="rot">かたむき<input type="range" id="rot" min="-180" max="180" step="1"></label>
       <label class="sl" for="name">名前<input type="text" id="name" maxlength="14" placeholder="なくてもOK"></label>
-      <p class="hint">枠の中でドラッグすると位置、別の枠までドラッグすると順番の入れ替え、右下の緑の丸か2本指で大きさが変わります。右上の✖かDeleteキーで消せます。</p>
+      <p class="hint">右下の緑の丸で、枠ごと大きさが変わります。中の絵だけ変えるときは「絵の大きさ」か2本指で。枠の中でドラッグすると絵の位置、別の枠までドラッグすると入れ替え、何もない所までドラッグすると枠ごと動きます。右上の✖かDeleteキーで消せます。</p>
       <div class="row">
        <button type="button" id="cut">背景を消す</button>
        <button type="button" id="prev">前の場所と交換</button>
@@ -328,36 +329,50 @@ const $=id=>document.getElementById(id);
 // 紙の大きさ(mm・縦向き)
 const papers={L:{n:'L判',w:89,h:127},S:{n:'スクエア',w:127,h:127},L2:{n:'2L判',w:127,h:178}};
 const MAX=40;
-const st={mode:'grid',free:[],extra:[],onX:false,big:1,mid:2,small:4,ratio:50,rmid:56,paper:'L',dir:'yoko',lay:'12',shape:'die',bg:'#ffffff',line:true,auto:true,sel:-1,items:[]};
+const st={mode:'grid',free:[],extra:[],onX:false,big:1,small:3,wb:3,custom:null,paper:'L',dir:'yoko',lay:'12',shape:'die',bg:'#ffffff',line:true,auto:true,sel:-1,items:[]};
 const MARGIN=5,GAP=3,LONG=3000;
-let target=-1,hist=[],uid=0,spot=null;
+let target=-1,hist=[],uid=0,spot=null,edit=false;
+// custom は、枠を自分で動かしたときの場所(mm)。null なら自動で並べる
 // extra は「はめこみ」の余白に置いたもの。onX は、いまそれを選んでいるとき
 const isF=()=>st.mode==='free'||st.onX,F=()=>st.mode==='free'?st.free:st.extra,fcur=()=>isF()?F()[st.sel]:undefined;
 
 const radios=(box,key,list)=>{$(box).innerHTML=list.map(([v,t,s,c])=>`<label><input type="radio" name="${key}" id="${key}-${v.replace('#','')}" value="${v}"${st[key]===v?' checked':''}${c?` aria-label="${t}"`:''}><span${c?` style="--c:${c}"`:''}>${c?'':t+(s?`<small>${s}</small>`:'')}</span></label>`).join('');
  $(box).addEventListener('change',e=>{push();const [a,b]=size();st[key]=e.target.value;const [W,H]=size();
- if(W!==a||H!==b){const z=Math.sqrt(W*H/(a*b));for(const f of [...st.free,...st.extra]){f.cx*=W/a;f.cy*=H/b;f.s*=z}} // 紙を変えたら置き場所も合わせる
- spot=null;if(key==='mode'){st.onX=false;st.sel=-1}if(st.sel>=places().length)st.sel=-1;refresh()})};
+ if(W!==a||H!==b){const z=Math.sqrt(W*H/(a*b));for(const f of [...st.free,...st.extra]){f.cx*=W/a;f.cy*=H/b;f.s*=z}const m=Math.min(W/a,H/b);for(const c of st.custom||[]){const x=(c.x+c.w/2)*W/a,y=(c.y+c.h/2)*H/b;c.w*=m;c.h*=m;c.x=x-c.w/2;c.y=y-c.h/2}} // 紙を変えたら置き場所も合わせる
+ spot=null;if(key==='lay')st.custom=null;if(key==='mode'){edit=false;st.onX=false;st.sel=-1}if(st.sel>=places().length)st.sel=-1;refresh()})};
 
 const places=()=>isF()?F():slots();
 function size(){const p=papers[st.paper];return st.dir==='yoko'?[p.h,p.w]:[p.w,p.h]}
+// 大・小の場所の分け方。大きさの比(wb:1)を守ったまま、全体がいちばん大きくなる分け方を選ぶ
+let plan={};
+function mixPlan(w,h){
+ const key=[w,h,st.big,st.small,st.wb].join();if(plan.key===key)return plan.v;
+ const t=[[st.big,st.wb],[st.small,1]].filter(v=>v[0]);
+ const cell=(b,n)=>{let m=0;for(let c=1;c<=n;c++){const r=Math.ceil(n/c);m=Math.max(m,Math.min((b.w-GAP*(c-1))/c,(b.h-GAP*(r-1))/r)-3.2)}return m};
+ const cut=(b,q,side)=>side?[{...b,w:(b.w-GAP)*q},{...b,x:b.x+(b.w-GAP)*q+GAP,w:(b.w-GAP)*(1-q)}]:[{...b,h:(b.h-GAP)*q},{...b,y:b.y+(b.h-GAP)*q+GAP,h:(b.h-GAP)*(1-q)}];
+ const go=(b,i)=>{ // i番目より後ろの段を b の中に収める。返すのは [いちばん小さい倍率, 場所]
+  const [n,k]=t[i];if(i===t.length-1)return [cell(b,n)/k,[[n,b]]];
+  let best=[-1e9];for(const side of [true,false])for(let q=.12;q<.9;q+=.02){const [a,c]=cut(b,q,side),m=cell(a,n)/k;if(m<=best[0])continue;const z=go(c,i+1),v=Math.min(m,z[0]);if(v>best[0])best=[v,[[n,a],...z[1]]]}
+  return best[1]?best:[-1e9,[]]};
+ const v=go({x:0,y:0,w,h},0)[1];plan={key,v};return v}
+// 増えた枠は、となりと同じ大きさで、いちばん空いている場所へ
+function newRect(like,all){const {w,h}=like,p=emptiest(w,h,all.map(c=>[c.x+c.w/2,c.y+c.h/2,c.w,c.h,1]));return {x:p.x-w/2,y:p.y-h/2,w,h}}
 function slots(){
  const [W,H]=size(),w=W-MARGIN*2,h=H-MARGIN*2,out=[];
+ if(st.custom){const n=st.lay==='mix'?st.big+st.small:+st.lay;while(st.custom.length<n)st.custom.push(newRect(st.custom[st.custom.length-1],st.custom));return st.custom.slice(0,n)}
  const grid=(x,y,w,h,c,r)=>{const cw=(w-GAP*(c-1))/c,ch=(h-GAP*(r-1))/r;for(let j=0;j<r;j++)for(let i=0;i<c;i++)out.push({x:x+i*(cw+GAP),y:y+j*(ch+GAP),w:cw,h:ch})};
  // 入っている絵の縦横比に合わせて、いちばん大きく置ける列数を選ぶ
- const fill=(x,y,w,h,n,from)=>{const as=st.items.slice(from,from+n).filter(Boolean).map(i=>i.src.c.width/i.src.c.height);
-  const A=st.shape!=='die'?1:as.length?as.reduce((a,b)=>a+b)/as.length:1.3;let best=-1e9,C=1;
+ const fill=(x,y,w,h,n,from,sq)=>{const as=st.items.slice(from,from+n).filter(Boolean).map(i=>i.src.c.width/i.src.c.height);
+  const A=sq||st.shape!=='die'?1:as.length?as.reduce((a,b)=>a+b)/as.length:1.3;let best=-1e9,C=1;
   for(let c=1;c<=n;c++){const r=Math.ceil(n/c),v=Math.min((w-GAP*(c-1))/c-3.2,((h-GAP*(r-1))/r-3.2)*A);if(v>best){best=v;C=c}}
   const rr=Math.ceil(n/C),o=out.length;grid(x,y,w,h,C,rr);out.length=o+n;
   const last=n-C*(rr-1),sh=(C-last)*(out[o].w+GAP)/2;for(let i=o+n-last;i<o+n;i++)out[i].x+=sh}; // 最後の段は真ん中へ
- if(st.lay==='mix'){ // 紙の長いほうに沿って、大・中・小の順に場所を分ける。0個のところは詰める
-  const land=W>H;let p=MARGIN,rest=land?w:h,from=0;const t=[[st.big,st.ratio],[st.mid,st.rmid],[st.small,100]].filter(v=>v[0]);
-  t.forEach(([n,q],i)=>{const b=i===t.length-1?rest:(rest-GAP)*q/100;land?fill(p,MARGIN,b,h,n,from):fill(MARGIN,p,w,b,n,from);p+=b+GAP;rest-=b+GAP;from+=n})
+ if(st.lay==='mix'){let from=0;for(const [n,b] of mixPlan(w,h)){fill(MARGIN+b.x,MARGIN+b.y,b.w,b.h,n,from,1);from+=n}
  }else fill(MARGIN,MARGIN,w,h,+st.lay,0);
  return out}
 
 // ---- 履歴
-const snap=()=>({...st,items:st.items.map(i=>i&&{...i}),free:st.free.map(i=>({...i})),extra:st.extra.map(i=>({...i}))});
+const snap=()=>({...st,items:st.items.map(i=>i&&{...i}),free:st.free.map(i=>({...i})),extra:st.extra.map(i=>({...i})),custom:st.custom&&st.custom.map(c=>({...c}))});
 function push(){hist.push(snap());if(hist.length>30)hist.shift()}
 $('undo').onclick=()=>{const s=hist.pop();if(!s)return;spot=null;Object.assign(st,s);for(const k of ['mode','paper','dir','lay','shape','bg'])for(const r of document.getElementsByName(k))r.checked=r.value===st[k];$('cutline').checked=st.line;say('');refresh()};
 const say=t=>{$('msg').textContent=t};
@@ -398,15 +413,17 @@ function addFree(s,pos,more){
  const [W,H]=size(),n=F().length,c=W>H?3:2,r=W>H?2:3,j=n%(c*r),o=Math.floor(n/(c*r))*4;
  const X=st.mode!=='free',z=more?.s??Math.min(W,H)*.15;if(X){const A=s.c.width/s.c.height,bw=(A>=1?z:z*A)/2+6,bh=(A>=1?z/A:z)/2+6;pos=pos?{x:Math.max(bw,Math.min(W-bw,pos.x)),y:Math.max(bh,Math.min(H-bh,pos.y))}:gapFor(z,A)} // 紙の端で切れない位置に
  const it={...(more?{src:s,orig:null}:cutOnAdd(s)),s:X?z:Math.min(W/c,H/r)*.72,r:0,cx:pos?pos.x:Math.min(W-5,(j%c+.5)*W/c+o),cy:pos?pos.y:Math.min(H-5,(Math.floor(j/c)+.5)*H/r+o),text:'',col:'#2b1830',...(X&&{deco:true}),...more};
- if(X)st.onX=true;F().push(it);st.sel=F().length-1;return it}
+ if(X){st.onX=true;edit=false}F().push(it);st.sel=F().length-1;return it}
 // 余白のうち、ほかのシールにいちばん重ならない場所
 function gapFor(z,A){
- const [W,H]=size(),bw=(A>=1?z:z*A)+4.5,bh=(A>=1?z/A:z)+4.5,box=[];
+ const box=[];
  slots().forEach((s,i)=>{const it=st.items[i];let w=s.w,h=s.h;
   if(it&&st.shape==='die'){const a=it.src.c.width/it.src.c.height;w=Math.min(s.w,s.h*a);h=w/a}
   box.push([s.x+s.w/2,s.y+s.h/2,w,h,it?1:.5])});
  for(const e of st.extra){const d=fdim(e);box.push([e.cx,e.cy,d.w,d.h,2])}
- let best=null,bc=1e9;const x0=4+bw/2,y0=4+bh/2,x1=W-x0,y1=H-y0;
+ return emptiest((A>=1?z:z*A)+4.5,(A>=1?z/A:z)+4.5,box)}
+function emptiest(bw,bh,box){
+ const [W,H]=size();let best=null,bc=1e9;const x0=4+bw/2,y0=4+bh/2,x1=W-x0,y1=H-y0;
  for(let j=0;j<=30;j++)for(let i=0;i<=30;i++){const x=x0+(x1-x0)*i/30,y=y0+(y1-y0)*j/30;let c=0;
   for(const [a,b,w,h,q] of box)c+=q*Math.max(0,Math.min(x+bw/2,a+w/2)-Math.max(x-bw/2,a-w/2))*Math.max(0,Math.min(y+bh/2,b+h/2)-Math.max(y-bh/2,b-h/2));
   if(c<bc-.01){bc=c;best={x,y}}}
@@ -424,11 +441,11 @@ const rot2=(x,y,deg)=>{const a=deg*Math.PI/180;return [x*Math.cos(a)-y*Math.sin(
 const knob=it=>{const d=fdim(it),[x,y]=rot2(d.w/2+1,d.h/2+1,it.r),[W,H]=size();return {x:Math.max(3,Math.min(W-3,it.cx+x)),y:Math.max(3,Math.min(H-3,it.cy+y))}};
 // 画像の右上の✖。画面上でいつも同じくらいの大きさにする(uは画面の1ピクセルが何ミリか)
 const px1=()=>size()[0]/($('cv').getBoundingClientRect().width||400);
-function closers(){const u=px1(),[W,H]=size();
+function closers(){if(edit)return [];const u=px1(),[W,H]=size();
  if(isF()){const it=fcur();if(!it)return [];const d=fdim(it),[x,y]=rot2(d.w/2+1,-d.h/2-1,it.r),r=10*u;return [{i:st.sel,x:Math.max(r+.5,Math.min(W-r-.5,it.cx+x)),y:Math.max(r+.5,Math.min(H-r-.5,it.cy+y)),r,hit:18*u}]}
  return slots().flatMap((s,i)=>{if(!st.items[i])return [];const m=Math.min(s.w,s.h),r=Math.min(10*u,m*.2);return [{i,x:s.x+s.w-r*.5,y:s.y+r*.5,r,hit:Math.max(r,Math.min(18*u,m*.36))}]})}
 function xhit(p){let b=null,bd=1e9;for(const c of closers()){const d=Math.hypot(p.x-c.x,p.y-c.y);if(d<=c.hit&&d<bd){b=c;bd=d}}
- if(b){const q=isF()?fcur()&&knob(fcur()):st.items[st.sel]&&gcorner();if(q&&Math.hypot(p.x-q.x,p.y-q.y)<bd)return null}
+ if(b){const q=isF()?fcur()&&knob(fcur()):st.sel>=0&&gcorner();if(q&&Math.hypot(p.x-q.x,p.y-q.y)<bd)return null}
  return b}
 function drawClosers(x,k){x.save();x.lineCap='round';for(const c of closers()){const a=c.r*.36;x.beginPath();x.arc(c.x*k,c.y*k,c.r*k,0,7);x.fillStyle='#2b1a33';x.fill();x.lineWidth=c.r*.16*k;x.strokeStyle='#fff';x.stroke();x.lineWidth=c.r*.22*k;x.beginPath();x.moveTo((c.x-a)*k,(c.y-a)*k);x.lineTo((c.x+a)*k,(c.y+a)*k);x.moveTo((c.x+a)*k,(c.y-a)*k);x.lineTo((c.x-a)*k,(c.y+a)*k);x.stroke()}x.restore()}
 function fhit(p){const u=size()[0]/$('cv').getBoundingClientRect().width,c=fcur();
@@ -451,7 +468,7 @@ async function put(files,where){
    let i=target;target=-1;
    if(i<0){i=0;while(st.items[i])i++}
    if(i>=MAX){over++;continue}
-   if(st.lay==='mix')st.small=Math.max(st.small,i+1-st.big-st.mid);else if(i>=+st.lay)st.lay=String(i+1);
+   if(st.lay==='mix')st.small=Math.max(st.small,i+1-st.big);else if(i>=+st.lay)st.lay=String(i+1);
    const nm=st.items[i]?.name||'',it=item(s);it.name=nm;
    if(st.auto){const c=removeBg(s.c,true);if(c){it.orig=s;it.src=c}}
    st.items[i]=it;if(first<0)first=i}
@@ -514,15 +531,15 @@ function paint(x,k,preview){
  const lf=preview&&lifted;
  ss.forEach((s,i)=>{const it=st.items[i];
   if(lf&&i===lf.i)return;
-  if(it)drawItem(x,it,s,k,preview);
+  if(it){drawItem(x,it,s,k,preview);if(preview&&edit){x.save();x.setLineDash([2*k,1.4*k]);x.lineWidth=.4*k;x.strokeStyle='#d3577f';x.strokeRect(s.x*k,s.y*k,s.w*k,s.h*k);x.restore()}}
   else if(preview){x.save();x.translate((s.x+s.w/2)*k,(s.y+s.h/2)*k);x.setLineDash([2*k,1.4*k]);x.lineWidth=.4*k;x.strokeStyle='#e58fb0';shapePath(x,st.shape==='die'?'round':st.shape,s.w*k,s.h*k);x.fillStyle='rgba(255,134,173,.10)';x.fill();x.stroke();
    x.setLineDash([]);x.lineWidth=.7*k;x.lineCap='round';x.strokeStyle='#d3577f';const q=Math.min(3,s.h*.12,s.w*.12)*k;x.beginPath();x.moveTo(-q,0);x.lineTo(q,0);x.moveTo(0,-q);x.lineTo(0,q);x.stroke();x.restore()}});
  for(const it of st.extra)drawFree(x,it,k,preview);
- if(preview&&(st.onX||spot))drawSafe(x,k);
+ if(preview&&(st.onX||spot||edit))drawSafe(x,k);
  if(preview&&st.onX&&fcur())drawPick(x,fcur(),k);
  if(preview&&spot){x.save();x.translate(spot.x*k,spot.y*k);x.beginPath();x.arc(0,0,4*k,0,7);x.fillStyle='rgba(255,207,58,.55)';x.fill();x.lineWidth=.5*k;x.strokeStyle='#2b1830';x.stroke();x.lineCap='round';x.lineWidth=.8*k;x.beginPath();x.moveTo(-1.8*k,0);x.lineTo(1.8*k,0);x.moveTo(0,-1.8*k);x.lineTo(0,1.8*k);x.stroke();x.restore()}
  if(lf){const a=ss[lf.i],t=lf.to!==lf.i&&ss[lf.to];x.save();if(t){x.fillStyle='rgba(255,207,58,.35)';x.fillRect((t.x-.8)*k,(t.y-.8)*k,(t.w+1.6)*k,(t.h+1.6)*k);x.strokeStyle='#e0a800';x.lineWidth=1.2*k;x.strokeRect((t.x-.8)*k,(t.y-.8)*k,(t.w+1.6)*k,(t.h+1.6)*k)}x.globalAlpha=.85;drawItem(x,st.items[lf.i],{...a,x:a.x+lf.dx,y:a.y+lf.dy},k,true);x.restore()}
- else if(preview&&!st.onX&&st.sel>=0&&ss[st.sel]){const s=ss[st.sel];x.save();x.strokeStyle='#17745a';x.lineWidth=.7*k;x.strokeRect((s.x-.8)*k,(s.y-.8)*k,(s.w+1.6)*k,(s.h+1.6)*k);if(st.items[st.sel]){x.beginPath();x.arc((s.x+s.w)*k,(s.y+s.h)*k,x.canvas.width*.021,0,7);x.fillStyle='#17745a';x.fill();x.strokeStyle='#fff';x.lineWidth=.6*k;x.stroke()}x.restore()}}
+ else if(preview&&!st.onX&&st.sel>=0&&ss[st.sel]){const s=ss[st.sel];x.save();x.strokeStyle='#17745a';x.lineWidth=.7*k;x.strokeRect((s.x-.8)*k,(s.y-.8)*k,(s.w+1.6)*k,(s.h+1.6)*k);{x.beginPath();x.arc((s.x+s.w)*k,(s.y+s.h)*k,x.canvas.width*.021,0,7);x.fillStyle='#17745a';x.fill();x.strokeStyle='#fff';x.lineWidth=.6*k;x.stroke()}x.restore()}}
 
 let lifted=null,queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;const [W,H]=size(),cv=$('cv');const k=1100/Math.max(W,H);const w=Math.round(W*k),h=Math.round(H*k);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -542,9 +559,9 @@ function refresh(){
  $('ed').hidden=!it;$('empty').hidden=!!it;$('undo').disabled=!hist.length;
  for(const r of document.getElementsByName('lay'))r.checked=r.value===st.lay;
  const mix=st.lay==='mix',cm=c=>`${(c.w/10).toFixed(1)}×${(c.h/10).toFixed(1)}cm`;$('mixset').hidden=!mix;$('cntrow').hidden=mix;
- $('bn').textContent=st.big;$('mn').textContent=st.mid;$('msize').value=st.rmid;$('msl').hidden=!st.mid||!st.small;$('mless').disabled=!st.mid;$('bsize').disabled=!st.mid&&!st.small;$('sn').textContent=st.small;$('bsize').value=st.ratio;$('bless').disabled=st.big<2;$('sless').disabled=!st.small;$('bmore').disabled=$('mmore').disabled=$('smore').disabled=n>=MAX;
+ $('bn').textContent=st.big;$('sn').textContent=st.small;$('bsize').value=st.wb;$('bless').disabled=st.big<2;$('sless').disabled=!st.small;$('bmore').disabled=$('smore').disabled=n>=MAX;
  const c0=slots()[0],cnt=st.items.filter(Boolean).length,out=st.items.slice(n).filter(Boolean).length;
- $('mm').textContent=`いま${n}枠・画像${cnt}枚。${mix?'大':'1枠'}は約${cm(c0)}${mix&&st.mid?`、中は約${cm(slots()[st.big])}`:''}${mix&&st.small?`、小は約${cm(slots()[st.big+st.mid])}`:''}です。`+(out?`${out}枚が枠からはみ出して、印刷されません。`:'');
+ $('mm').textContent=`いま${n}枠・画像${cnt}枚。${mix?'大':'1枠'}は約${cm(c0)}${mix&&st.small?`、小は約${cm(slots()[st.big])}`:''}です。`+(out?`${out}枚が枠からはみ出して、印刷されません。`:'');
 $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシールをたくさん作りたいときに。',S:'ま四角の紙。使えない店舗もあります。',L2:'L判の約2倍。シールを大きくしたいときに。'}[st.paper];
  $('less').disabled=st.lay==='mix'||n<2;$('more').disabled=st.lay==='mix'||n>=MAX;$('fit').disabled=!cnt||st.lay==='mix';$('clear').disabled=!cnt&&!st.extra.length;
  document.getElementsByName('dir').forEach(r=>r.disabled=st.paper==='S');
@@ -558,7 +575,9 @@ $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシ�
    $('fup').disabled=st.sel===F().length-1;$('fdown').disabled=!st.sel}
   fsync()}
  if(!$('ppane').hidden)$('mode-prompt').checked=true;
- zsync();draw();later()}
+ $('mv').hidden=fr;$('mv').textContent=edit?'動かすのを終わる':'枠を動かす';$('mv').setAttribute('aria-pressed',edit);$('auto').hidden=fr||!st.custom;
+ $('bsl').hidden=!!st.custom||!st.small;
+ zsync();if(edit)$('quick').hidden=true;draw();later()}
 
 // ---- 途中のシートをこの端末に残す(IndexedDB)
 let db=null,timer=0,ready=false;
@@ -574,7 +593,7 @@ async function restore(){
  try{const rec=db&&await new Promise((ok,ng)=>{const q=db.transaction('s').objectStore('s').get('sheet');q.onsuccess=()=>ok(q.result);q.onerror=ng});
   if(rec&&!st.items.some(Boolean)&&!st.free.length&&!st.extra.length&&(rec.items.some(Boolean)||rec.free?.length||rec.extra?.length)){const m=new Map();
    for(const [id,b] of rec.imgs){const bm=await createImageBitmap(b),c=mk(bm.width,bm.height);c.getContext('2d',{willReadFrequently:true}).drawImage(bm,0,0);const v={id:++uid,c,blob:b};m.set(id,v)}
-   const un=i=>i?{...i,src:m.get(i.src),orig:m.get(i.orig)||null}:null;Object.assign(st,rec.st,{items:rec.items.map(un),free:(rec.free||[]).map(un),extra:(rec.extra||[]).map(un)});if(st.shape==='heart')st.shape='die';if(rec.st.mid===undefined&&st.lay==='mix')Object.assign(st,{mid:0,small:rec.st.small??3,ratio:rec.st.ratio??68}); // 前の「大1＋小3」で作ったシートはそのまま
+   const un=i=>i?{...i,src:m.get(i.src),orig:m.get(i.orig)||null}:null;Object.assign(st,rec.st,{items:rec.items.map(un),free:(rec.free||[]).map(un),extra:(rec.extra||[]).map(un)});if(st.shape==='heart')st.shape='die';if(st.mid){st.small+=st.mid}delete st.mid; // 前にあった「中」は小に入れる
   
    for(const k of ['mode','paper','dir','shape','bg'])for(const r of document.getElementsByName(k))r.checked=r.value===st[k];
    $('cutline').checked=st.line;$('autocut').checked=st.auto;say('前回の続きを開きました。')}
@@ -597,15 +616,15 @@ live('zoom',(it,v)=>{it.z=+v;zsync()});live('rot',(it,v)=>{it.r=+v});live('name'
 $('autocut').onchange=e=>{st.auto=e.target.checked;later()};
 const count=d=>{push();st.lay=String(+st.lay+d);if(!st.onX&&st.sel>=+st.lay)st.sel=-1;refresh()};
 $('less').onclick=()=>count(-1);$('more').onclick=()=>count(1);
-// 数を変えても、入れてある画像の大・中・小がなるべく変わらないようにする
-const mixn=(k,d)=>{push();const a={big:0,mid:st.big,small:st.big+st.mid}[k],all=st.big+st.mid+st.small;
+// 数を変えても、入れてある画像の大・小がなるべく変わらないようにする
+const mixn=(k,d)=>{push();const a={big:0,small:st.big}[k],all=st.big+st.small;
  while(st.items.length<all)st.items.push(null);
- if(d>0){if(k!=='small')st.items.splice(a+st[k],0,null)}
- else{let e=-1;for(let i=a+st[k]-1;i>=a&&e<0;i--)if(!st.items[i])e=i;for(let i=a+st[k];i<all&&e<0;i++)if(!st.items[i])e=i;if(e>=0)st.items.splice(e,1)}
+ if(d>0){if(k!=='small')st.items.splice(a+st[k],0,null);if(st.custom){const c=st.custom;c.length=all;c.splice(a+st[k],0,newRect(c[a+st[k]-1]||c[a+st[k]]||c[c.length-1],c))}}
+ else{let e=-1;for(let i=a+st[k]-1;i>=a&&e<0;i--)if(!st.items[i])e=i;for(let i=a+st[k];i<all&&e<0;i++)if(!st.items[i])e=i;if(e>=0)st.items.splice(e,1);if(st.custom){st.custom.length=all;st.custom.splice(e>=0?e:all-1,1)}}
  st[k]+=d;if(!st.onX)st.sel=-1;refresh()};
-for(const [b,k,d] of [['bless','big',-1],['bmore','big',1],['mless','mid',-1],['mmore','mid',1],['sless','small',-1],['smore','small',1]])$(b).onclick=()=>mixn(k,d);
-for(const [b,k] of [['bsize','ratio'],['msize','rmid']]){$(b).oninput=e=>{if(once!==b){push();once=b}st[k]=+e.target.value;refresh()};$(b).onchange=()=>{once=''}}
-$('fit').onclick=()=>{push();st.items=st.items.filter(Boolean);st.lay=String(Math.min(MAX,st.items.length));st.sel=-1;refresh()};
+for(const [b,k,d] of [['bless','big',-1],['bmore','big',1],['sless','small',-1],['smore','small',1]])$(b).onclick=()=>mixn(k,d);
+$('bsize').oninput=e=>{if(once!=='bsize'){push();once='bsize'}st.wb=+e.target.value;refresh()};$('bsize').onchange=()=>{once=''};
+$('fit').onclick=()=>{push();st.items=st.items.filter(Boolean);st.lay=String(Math.min(MAX,st.items.length));st.custom=null;st.sel=-1;refresh()};
 $('clear').onclick=()=>{push();if(st.mode==='free')st.free=[];else{st.items=[];st.extra=[]}spot=null;st.sel=-1;say('全部はずしました。「元に戻す」で戻せます。');refresh()};
 $('cutline').onchange=e=>{push();st.line=e.target.checked;refresh()};
 const toggleCut=it=>{if(it.orig){push();it.src=it.orig;it.orig=null;say('')}else{const s=removeBg(it.src.c);if(!s){say('消せる背景が見つかりませんでした。背景が一色の画像で使えます。');return}push();it.orig=it.src;it.src=s;say('背景を消しました。')}refresh()};
@@ -624,7 +643,7 @@ $('reset').onclick=()=>{push();Object.assign(cur(),{z:1,r:0,x:0,y:0});refresh()}
 $('swap').onclick=()=>pick(st.sel);
 $('del').onclick=()=>{push();st.items[st.sel]=null;refresh()};
 
-$('fslots').onclick=e=>{const b=e.target.closest('button');if(!b)return;spot=null;if(st.mode!=='free')st.onX=true;st.sel=+b.dataset.i;refresh();$('fslots').children[st.sel].focus()};
+$('fslots').onclick=e=>{const b=e.target.closest('button');if(!b)return;edit=false;spot=null;if(st.mode!=='free')st.onX=true;st.sel=+b.dataset.i;refresh();$('fslots').children[st.sel].focus()};
 const flive=(id,fn)=>{$(id).addEventListener('input',e=>{const it=fcur();if(!it)return;if(once!==id){push();once=id;$('undo').disabled=false}fn(it,e.target.value);fsync();draw();later()});$(id).addEventListener('change',()=>{once=''})};
 flive('fz',(it,v)=>{it.s=+v});flive('fr',(it,v)=>{it.r=+v});
 const retext=async it=>{const t=it.text,c=it.col,s=await textSrc(t,c);if(it.text===t&&it.col===c){it.src=s;draw();later()}};
@@ -647,14 +666,44 @@ $('bring').onclick=async()=>{push();const ss=slots(),add=[];
 addEventListener('keydown',e=>{const tg=e.target.matches?e.target:document.body;if($('dlg').open||tg.matches('input[type=text],input[type=color]'))return;const k=e.key;
  if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();$('undo').click();return}
  const gone=k==='Delete'||k==='Backspace';
+ const go={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
+ if(edit&&go&&st.sel>=0&&!tg.matches('input')){e.preventDefault();if(e.repeat)st.custom||own();else own();const c=st.custom[st.sel];c.x+=go[0];c.y+=go[1];inPaper(c);refresh();return}
  if(!isF()){if(gone&&st.items[st.sel]){e.preventDefault();push();st.items[st.sel]=null;refresh();say('消しました。「元に戻す」か Ctrl+Z で戻せます。')}return}
  const it=fcur();if(!it)return;
  if(gone){e.preventDefault();fdel();say('消しました。「元に戻す」か Ctrl+Z で戻せます。');return}
  if(tg.matches('input'))return;
  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];if(d){e.preventDefault();if(!e.repeat)push();const [W,H]=size();it.cx=Math.max(0,Math.min(W,it.cx+d[0]));it.cy=Math.max(0,Math.min(H,it.cy+d[1]));refresh()}});
 
-const at=(cx,cy)=>{const r=$('cv').getBoundingClientRect(),[W,H]=size(),x=(cx-r.left)/r.width*W,y=(cy-r.top)/r.height*H;return {x,y,i:slots().findIndex(s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y<=s.y+s.h+1)}};
+const at=(cx,cy)=>{const r=$('cv').getBoundingClientRect(),[W,H]=size(),x=(cx-r.left)/r.width*W,y=(cy-r.top)/r.height*H;return {x,y,i:hitSlot(x,y)}};
+const hitSlot=(x,y)=>{const ss=slots(),on=s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y<=s.y+s.h+1;if(edit&&ss[st.sel]&&on(ss[st.sel]))return st.sel;for(let i=ss.length-1;i>=0;i--)if(on(ss[i]))return i;return -1};
 let drag=null;const cv=$('cv'),pts=new Map();
+// ---- 枠を動かす: ドラッグで移動、緑の丸で大きさ
+let fm=null;
+const onDot=p=>{const c=st.sel>=0&&gcorner();return !!c&&Math.hypot(p.x-c.x,p.y-c.y)<20*px1()};
+const setEdit=v=>{edit=v;st.onX=false;st.sel=-1;spot=null;fm=null;say(v?'枠をドラッグで動かせます。押した枠の右下の緑の丸で、大きさが変わります。':'');refresh()};
+$('mv').onclick=()=>setEdit(!edit);
+$('auto').onclick=()=>{push();st.custom=null;refresh();say('自動で並べ直しました。「元に戻す」で戻せます。')};
+const own=()=>{push();$('undo').disabled=false;if(!st.custom)st.custom=slots().map(s=>({...s}))};
+// ほかの枠のはしや紙の余白に近づいたら、ぴったりそろえる
+function snapTo(v,len,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[[MARGIN,0],[P-MARGIN,len],[P/2,len/2]];
+ st.custom.slice(0,slots().length).forEach((o,i)=>{if(i===skip)return;const a=o[axis],b=a+o[L];c.push([a,0],[b,len],[b+GAP,0],[a-GAP,len],[(a+b)/2,len/2])});
+ let best=v,d=1;for(const [t,off] of c)if(Math.abs(t-off-v)<d){d=Math.abs(t-off-v);best=t-off}return best}
+const inPaper=c=>{const [W,H]=size();c.x=Math.max(0,Math.min(W-c.w,c.x));c.y=Math.max(0,Math.min(H-c.h,c.y))};
+cv.addEventListener('pointerdown',e=>{const p=at(e.clientX,e.clientY),dot=!isF()&&onDot(p);
+ if(!edit&&!fm&&(!dot||e.button||gz||gp.size||drag||xd||xhit(p)))return;
+ e.stopImmediatePropagation();if(e.button||fm)return;
+ if(!dot){st.sel=p.i;refresh();if(p.i<0)return}
+ fm={id:e.pointerId,dot,p,c:{...slots()[st.sel]},moved:false};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.clientX,e.clientY);
+ if(!fm){if(e.pointerType==='mouse')cv.style.cursor=onDot(p)?'nwse-resize':p.i>=0?'move':'default';return}
+ if(e.pointerId!==fm.id)return;const dx=p.x-fm.p.x,dy=p.y-fm.p.y;if(!fm.moved){if(Math.hypot(dx,dy)<.7)return;own();fm.moved=true}
+ const c=st.custom[st.sel],[W,H]=size();
+ if(fm.dot){c.w=Math.max(8,Math.min(W-c.x,fm.c.w+dx));c.h=Math.max(8,Math.min(H-c.y,fm.c.h+dy))}
+ else{c.x=snapTo(fm.c.x+dx,c.w,'x',st.sel);c.y=snapTo(fm.c.y+dy,c.h,'y',st.sel);inPaper(c)}
+ draw()});
+for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();if(fm?.id!==e.pointerId)return;const m=fm.moved;fm=null;if(m)refresh()});
+cv.addEventListener('dblclick',e=>{if(edit)e.stopImmediatePropagation()});
+cv.addEventListener('touchstart',e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.touches[0].clientX,e.touches[0].clientY);if(fm||p.i>=0||onDot(p))e.preventDefault()},{passive:false});
 // ✖を押して、同じ✖の上で離したら消す
 let xd=null,xt=0;
 cv.addEventListener('pointerdown',e=>{if(xd){e.stopImmediatePropagation();return}if(e.button||gz||gp.size||fd)return;const c=xhit(at(e.clientX,e.clientY));if(c){xd={id:e.pointerId,i:c.i};e.stopImmediatePropagation()}});
@@ -676,7 +725,7 @@ cv.addEventListener('pointercancel',()=>{md=null});
 cv.addEventListener('touchstart',e=>{const p=at(e.touches[0].clientX,e.touches[0].clientY);if(isF()){if(pts.size||fhit(p)!==-1)e.preventDefault();return}if(st.items[st.sel]&&(e.touches.length>1||onKnob(p))){e.preventDefault();return}if(p.i>=0&&p.i===st.sel&&st.items[p.i])e.preventDefault()},{passive:false});
 // はめこみ: 緑の丸か2本指で大きさを変える
 let gz=null;const gp=new Map();
-const onKnob=p=>{const c=!isF()&&st.items[st.sel]&&gcorner();return !!c&&Math.hypot(p.x-c.x,p.y-c.y)<20*size()[0]/cv.getBoundingClientRect().width};
+const onKnob=p=>{const c=!isF()&&st.sel>=0&&gcorner();return !!c&&Math.hypot(p.x-c.x,p.y-c.y)<20*size()[0]/cv.getBoundingClientRect().width};
 cv.addEventListener('pointerdown',e=>{if(isF()||e.button)return;const p=at(e.clientX,e.clientY);
  if(gz){e.stopImmediatePropagation();return}
  const it=st.items[st.sel];
@@ -722,7 +771,7 @@ cv.addEventListener('pointermove',e=>{if(!drag?.it||!(drag.was||drag.mouse))retu
  if(p.i===drag.i){lifted=null;drag.it.x=drag.ox+dx;drag.it.y=drag.oy+dy}
  else{drag.it.x=drag.ox;drag.it.y=drag.oy;lifted={i:drag.i,to:p.i,dx,dy}}
  draw()});
-cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(isF())return;const l=lifted;lifted=null;if(l&&d){if(l.to>=0){[st.items[l.i],st.items[l.to]]=[st.items[l.to]??null,st.items[l.i]];st.sel=l.to}refresh();return}if(d?.moved)later();if(!d||d.it)return;if(at(e.clientX,e.clientY).i===d.i){st.sel=d.i;refresh();tell()}});
+cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(isF())return;const l=lifted;lifted=null;if(l&&d){if(l.to>=0){[st.items[l.i],st.items[l.to]]=[st.items[l.to]??null,st.items[l.i]];st.sel=l.to}else{const p=at(e.clientX,e.clientY),[W,H]=size();if(p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H){if(!st.custom)st.custom=slots().map(s=>({...s}));const c=st.custom[l.i];c.x+=l.dx;c.y+=l.dy;inPaper(c);say('枠ごと動かしました。「元に戻す」で戻せます。')}}refresh();return}if(d?.moved)later();if(!d||d.it)return;if(at(e.clientX,e.clientY).i===d.i){st.sel=d.i;refresh();tell()}});
 cv.addEventListener('dblclick',e=>{if(Date.now()-xt<800)return;if(st.mode==='free'){if(!st.free.length)pick(-1);return}if(isF())return;const i=at(e.clientX,e.clientY).i;if(i<0&&spot)pick(-1,true);if(i>=0&&!st.items[i])pick(i)});
 cv.addEventListener('pointercancel',()=>{drag=null;if(lifted){lifted=null;draw()}});
 const desk=$('desk');
@@ -768,7 +817,7 @@ $('pcopy').onclick=async()=>{const b=$('pcopy'),pre=$('ptext');let ok=true;
  b.textContent=ok?'コピーしました！':'Ctrl+C でコピー';clearTimeout(ptimer);ptimer=setTimeout(()=>{b.textContent='コピーする'},2500)};
 radios('o-paper','paper',[['L','L判','8.9×12.7cm<br>200円'],['S','スクエア','12.7×12.7cm<br>250円'],['L2','2L判','12.7×17.8cm<br>300円']]);
 radios('o-dir','dir',[['tate','たて'],['yoko','よこ']]);
-radios('o-lay','lay',[['4','4'],['6','6'],['9','9'],['12','12'],['16','16'],['20','20'],['mix','大・中・小']]);
+radios('o-lay','lay',[['4','4'],['6','6'],['9','9'],['12','12'],['16','16'],['20','20'],['mix','大・小']]);
 radios('o-shape','shape',[['rect','四角'],['round','角丸四角'],['circle','マル'],['die','キャラのカタチ']]);
 radios('o-bg','bg',[['#ffffff','白','','#ffffff'],['#ffe1ea','ピンク','','#ffe1ea'],['#d6f3e8','ミント','','#d6f3e8'],['#fff3c4','きいろ','','#fff3c4'],['#dcecff','みずいろ','','#dcecff'],['#e9dfff','むらさき','','#e9dfff']]);
 refresh();restore();
