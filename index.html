@@ -230,7 +230,7 @@ dialog .row>*{flex:1 1 140px}
     <div class="edit" id="gridedit">
      <h2>はめこむ場所</h2>
      <div class="slots" id="slots"></div>
-     <p class="hint" id="empty">枠を押して選んでから、Ctrl+V で貼り付けるか「画像を入れる」を押します。入れた画像は、別の枠までドラッグすると入れ替わります。</p>
+     <p class="hint" id="empty">空の枠は、スライドで好きな場所に動かせます。枠を押して選んでから、Ctrl+V で貼り付けるか「画像を入れる」を押します。入れた画像は、別の枠までドラッグすると入れ替わります。</p>
      <div id="ed" hidden style="display:grid;gap:10px">
       <label class="sl" for="zoom">絵の大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
       <label class="sl" for="rot">かたむき<input type="range" id="rot" min="-180" max="180" step="1"></label>
@@ -610,7 +610,8 @@ async function restore(){
 let pickX=false;
 const pick=(i,x=false)=>{pickX=x;target=i;$('file').multiple=true;$('file').value='';$('file').click()};
 const emptySel=()=>!isF()&&st.sel>=0&&!st.items[st.sel]?st.sel:-1;
-const tell=()=>say('この枠に入ります。Ctrl+V で貼り付けるか、「画像を入れる」を押してください。');
+let told=0;
+const tell=()=>{told=Date.now();say('この枠に入ります。Ctrl+V で貼り付けるか、「画像を入れる」を押してください。枠はそのままスライドで動かせます。')};
 $('add').onclick=()=>pick(emptySel());
 $('file').onchange=e=>{if(e.target.files.length)put(e.target.files,pickX?'x':undefined)};
 $('xadd').onclick=()=>pick(-1,true);
@@ -681,7 +682,7 @@ addEventListener('keydown',e=>{const tg=e.target.matches?e.target:document.body;
  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];if(d){e.preventDefault();if(!e.repeat)push();const [W,H]=size();it.cx=Math.max(0,Math.min(W,it.cx+d[0]));it.cy=Math.max(0,Math.min(H,it.cy+d[1]));refresh()}});
 
 const at=(cx,cy)=>{const r=$('cv').getBoundingClientRect(),[W,H]=size(),x=(cx-r.left)/r.width*W,y=(cy-r.top)/r.height*H;return {x,y,i:hitSlot(x,y)}};
-const hitSlot=(x,y)=>{const ss=slots(),on=s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y<=s.y+s.h+1;if(edit&&ss[st.sel]&&on(ss[st.sel]))return st.sel;for(let i=ss.length-1;i>=0;i--)if(on(ss[i]))return i;return -1};
+const hitSlot=(x,y)=>{const ss=slots(),on=s=>x>=s.x-1&&x<=s.x+s.w+1&&y>=s.y-1&&y<=s.y+s.h+1;if(!isF()&&ss[st.sel]&&on(ss[st.sel]))return st.sel;for(let i=ss.length-1;i>=0;i--)if(on(ss[i]))return i;return -1};
 let drag=null;const cv=$('cv'),pts=new Map();
 // ---- 枠を動かす: ドラッグで移動、緑の丸で大きさ
 let fm=null;
@@ -689,6 +690,7 @@ let fm=null;
 const onDot=p=>{const s=st.sel>=0&&slots()[st.sel];if(!s)return '';const u=px1(),d=Math.hypot(p.x-s.x-s.w,p.y-s.y-s.h);if(d<Math.min(20*u,Math.max(10*u,Math.min(s.w,s.h)*.4)))return 'c';
  for(const [cx,cy,v,k] of sides(s)){const a=Math.abs(v?p.x-cx:p.y-cy),b=Math.abs(v?p.y-cy:p.x-cx);if(a<Math.min(14*u,(v?s.w:s.h)*.25+.8)&&b<Math.min(24*u,(v?s.h:s.w)*.3))return k}
  return d<20*u?'c':''};
+const canGrab=(p,type)=>st.mode!=='free'&&p.i>=0&&!st.items[p.i]&&(type==='mouse'||!st.onX&&p.i===st.sel)&&fhit(p)===-1;
 const CUR={c:'nwse-resize',l:'ew-resize',r:'ew-resize',t:'ns-resize',b:'ns-resize'};
 // 辺を動かすときも、ほかの枠や紙の余白にぴったりそろえる
 function snapEdge(v,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[MARGIN,P-MARGIN];
@@ -724,12 +726,15 @@ function snapTo(v,len,axis,skip,near=1){const P=size()[axis==='x'?0:1],L=axis===
  let best=v,d=near;for(const [t,off] of c)if(Math.abs(t-off-v)<d){d=Math.abs(t-off-v);best=t-off}return best}
 const inPaper=c=>{const [W,H]=size();c.x=Math.max(0,Math.min(W-c.w,c.x));c.y=Math.max(0,Math.min(H-c.h,c.y))};
 cv.addEventListener('pointerdown',e=>{const p=at(e.clientX,e.clientY),dot=!isF()&&onDot(p);
- if(!edit&&!fm&&(!dot||e.button||gz||gp.size||drag||xd||xhit(p)))return;
+ // 空の枠は、ボタンなしでもそのまま動かせる(指のときは、選んだ枠だけ。ほかはページのスクロールに使う)
+ const body=!edit&&!dot&&canGrab(p,e.pointerType);
+ if(!edit&&!fm&&(!dot&&!body||e.button||gz||gp.size||drag||xd||xhit(p)))return;
  if(xd||edit&&!fm&&!e.button&&xhit(p))return;
  e.stopImmediatePropagation();if(e.button||fm)return;
+ if(body){st.onX=false;spot=null}
  if(!dot){st.sel=p.i;refresh();if(p.i<0)return}
- fm={id:e.pointerId,dot,p,c:{...slots()[st.sel]},moved:false};cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!xd&&!edit&&!fm&&!isF()&&!e.buttons&&e.pointerType==='mouse'){const p=at(e.clientX,e.clientY),d=onDot(p);if(d&&!xhit(p)){cv.style.cursor=CUR[d];e.stopImmediatePropagation();return}}
+ fm={id:e.pointerId,body,touch:e.pointerType!=='mouse',dot,p,c:{...slots()[st.sel]},moved:false};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!xd&&!edit&&!fm&&!isF()&&!e.buttons&&e.pointerType==='mouse'){const p=at(e.clientX,e.clientY),d=onDot(p);if((d||canGrab(p,'mouse'))&&!xhit(p)){cv.style.cursor=d?CUR[d]:'move';e.stopImmediatePropagation();return}}
  if(xd||!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.clientX,e.clientY);
  if(!fm){if(e.pointerType==='mouse')cv.style.cursor=xhit(p)?'pointer':onDot(p)?CUR[onDot(p)]:p.i>=0?'move':'default';return}
  if(e.pointerId!==fm.id)return;const dx=p.x-fm.p.x,dy=p.y-fm.p.y;if(!fm.moved){if(Math.hypot(dx,dy)<.7)return;own();fm.moved=true}
@@ -741,7 +746,7 @@ cv.addEventListener('pointermove',e=>{if(!xd&&!edit&&!fm&&!isF()&&!e.buttons&&e.
   if(d==='t'){c.y=Math.max(0,Math.min(f.y+f.h-8,snapEdge(f.y+dy,'y',i)));c.h=f.y+f.h-c.y}}
  else{c.x=snapTo(fm.c.x+dx,c.w,'x',st.sel);c.y=snapTo(fm.c.y+dy,c.h,'y',st.sel);inPaper(c)}
  draw()});
-for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(xd||!edit&&!fm)return;e.stopImmediatePropagation();if(fm?.id!==e.pointerId)return;const m=fm.moved;fm=null;if(m)refresh()});
+for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(xd||!edit&&!fm)return;e.stopImmediatePropagation();if(fm?.id!==e.pointerId)return;const m=fm.moved,b=fm.body&&t==='pointerup',tc=fm.touch;fm=null;if(m)refresh();else if(b){if(tc&&Date.now()-told<400)pick(st.sel);else tell()}});
 cv.addEventListener('dblclick',e=>{if(edit)e.stopImmediatePropagation()});
 cv.addEventListener('touchstart',e=>{if(!edit&&!fm)return;e.stopImmediatePropagation();const p=at(e.touches[0].clientX,e.touches[0].clientY);if(fm||p.i>=0||onDot(p))e.preventDefault()},{passive:false});
 // ✖を押して、同じ✖の上で離したら消す
