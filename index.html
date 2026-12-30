@@ -201,10 +201,11 @@ dialog .row>*{flex:1 1 140px}
     <div class="acts">
      <button type="button" id="add">画像を入れる</button>
      <button type="button" id="paste">コピー画像を貼り付け</button>
+     <button type="button" id="tidy">きれいに並べる</button>
      <button type="button" id="mv" aria-pressed="false">枠を動かす</button>
      <button type="button" id="cpslot" hidden>この枠をコピー</button>
      <button type="button" id="rmslot" hidden>この枠を消す</button>
-     <button type="button" id="auto" hidden>自動で並べ直す</button>
+     <button type="button" id="auto" hidden>マス目に戻す</button>
      <button type="button" id="undo" disabled>元に戻す</button>
      <button type="button" id="clear">全部はずす</button>
      <button type="button" class="main" id="make">印刷用の画像を作る</button>
@@ -226,7 +227,7 @@ dialog .row>*{flex:1 1 140px}
      <p class="hint" id="mm" style="margin-top:6px"></p></fieldset>
     <fieldset><legend>シールのカタチ</legend><div class="opts" id="o-shape"></div></fieldset>
     <fieldset><legend>紙の色</legend><div class="opts col" id="o-bg"></div></fieldset>
-    <div class="opts"><label><input type="checkbox" id="cutline" checked><span>切り取り線を入れる</span></label><label><input type="checkbox" id="autocut" checked><span>入れるときに背景を消す</span></label></div>
+    <div class="opts"><label><input type="checkbox" id="cutline" checked><span>切り取り線を入れる</span></label><label><input type="checkbox" id="autocut" checked><span>入れるときに背景を消す</span></label><label><input type="checkbox" id="autotidy"><span>入れるたびにきれいに並べる</span></label></div>
     <div class="edit" id="gridedit">
      <h2>はめこむ場所</h2>
      <div class="slots" id="slots"></div>
@@ -331,7 +332,7 @@ const $=id=>document.getElementById(id);
 // 紙の大きさ(mm・縦向き)
 const papers={L:{n:'L判',w:89,h:127},S:{n:'スクエア',w:127,h:127},L2:{n:'2L判',w:127,h:178}};
 const MAX=40;
-const st={mode:'grid',free:[],extra:[],onX:false,big:1,small:3,wb:3,custom:null,paper:'L',dir:'yoko',lay:'12',shape:'die',bg:'#ffffff',line:true,auto:true,sel:-1,items:[]};
+const st={mode:'grid',free:[],extra:[],onX:false,big:1,small:3,wb:3,custom:null,paper:'L',dir:'yoko',lay:'12',shape:'die',bg:'#ffffff',line:true,auto:true,tidy:false,sel:-1,items:[]};
 const MARGIN=5,GAP=3,LONG=3000;
 let target=-1,hist=[],uid=0,spot=null,edit=false;
 // custom は、枠を自分で動かしたときの場所(mm)。null なら自動で並べる
@@ -372,6 +373,66 @@ function slots(){
  if(st.lay==='mix'){let from=0;for(const [n,b] of mixPlan(w,h)){fill(MARGIN+b.x,MARGIN+b.y,b.w,b.h,n,from,1);from+=n}
  }else fill(MARGIN,MARGIN,w,h,+st.lay,0);
  return out}
+
+// ---- きれいに並べる: 大きさのバランスを保ったまま、すき間が少なくなる組み合わせを探す
+// 紙をたて・よこに切り分ける木を作り、少しずつ組みかえて、いちばん良いものを残す
+function packTree(L,PW,PH,g){
+ const n=L.length;if(n===1)return [{x:0,y:0,w:PW,h:PH}];
+ const N=2*n-1,A=new Int16Array(N).fill(-1),B=new Int16Array(N).fill(-1),P=new Int16Array(N).fill(-1),V=new Uint8Array(N);let root=0;
+ const al=new Float64Array(N),be=new Float64Array(N),w=new Float64Array(N),h=new Float64Array(N);
+ for(let i=0;i<n;i++){al[i]=L[i].a;be[i]=L[i].pw-L[i].a*L[i].ph}
+ const up=i=>{if(i<n)return;up(A[i]);up(B[i]);const a=A[i],b=B[i];if(V[i]){al[i]=al[a]+al[b];be[i]=be[a]+be[b]+g}
+  else{const q=1/al[a]+1/al[b],z=g-be[a]/al[a]-be[b]/al[b];al[i]=1/q;be[i]=-z/q}};
+ const down=i=>{if(i<n)return;for(const c of [A[i],B[i]]){if(V[i]){h[c]=h[i];w[c]=al[c]*h[c]+be[c]}else{w[c]=w[i];h[c]=(w[c]-be[c])/al[c]}down(c)}};
+ const cost=()=>{up(root);h[root]=Math.min(PH,(PW-be[root])/al[root]);w[root]=al[root]*h[root]+be[root];down(root);
+  let s=0,q=0;for(let i=0;i<n;i++){const u=h[i]-L[i].ph;if(!(u>1)||!(w[i]-L[i].pw>1))return 1e6;const v=Math.log(u*u*L[i].q/L[i].w);s+=v;q+=v*v}
+  return 2.5*(q/n-(s/n)**2)+2*(1-w[root]*h[root]/PW/PH)};
+ // はじめの形: 上から順に段へ並べる
+ const join=(l,v,id)=>{let r=l[0];for(const x of l.slice(1)){const k=id.i++;V[k]=v;A[k]=r;B[k]=x;P[r]=P[x]=k;P[k]=-1;r=k}return r};
+ const init=c=>{const id={i:n},rows=[];for(let i=0;i<n;i+=c)rows.push(join(Array.from({length:Math.min(c,n-i)},(_,j)=>i+j),1,id));root=join(rows,0,id)};
+ const R=k=>Math.random()*k|0,keep=()=>[A.slice(),B.slice(),P.slice(),V.slice(),root],load=s=>{A.set(s[0]);B.set(s[1]);P.set(s[2]);V.set(s[3]);root=s[4]};
+ const put2=(p,o,x)=>{if(p<0)root=x;else if(A[p]===o)A[p]=x;else B[p]=x;P[x]=p};
+ let first=[1e9];for(let c=1;c<=n;c++){init(c);const v=cost();if(v<first[0])first=[v,keep()]}
+ let best=first;const t0=performance.now(),RUN=n<4?1:3,LIM=n<4?60:170;
+ for(let run=0;run<RUN;run++){load(first[1]);let cur=first[0];const s0=performance.now();let T=.3;
+  for(let k=0;;k++){if(!(k&31)){const f=(performance.now()-s0)/LIM;if(f>=1)break;T=.3*Math.pow(.004,f)}
+   const old=keep(),m=R(3);
+   if(m===0){V[n+R(n-1)]^=1}
+   else if(m===1){const a=R(n),b=R(n);if(a===b)continue;const pa=P[a],pb=P[b];if(pa===pb){[A[pa],B[pa]]=[B[pa],A[pa]]}else{put2(pa,a,b);put2(pb,b,a)}}
+   else{const x=R(n),p=P[x],s=A[p]===x?B[p]:A[p];put2(P[p],p,s);let y;do y=R(N);while(y===x||y===p);put2(P[y],y,p);if(R(2)){A[p]=x;B[p]=y}else{A[p]=y;B[p]=x}P[x]=P[y]=p;V[p]=R(2)}
+   const v=cost();if(v<cur||Math.random()<Math.exp((cur-v)/T)){cur=v;if(v<best[0])best=[v,keep()]}else load(old)}}
+ load(best[1]);cost();const X=new Float64Array(N),Y=new Float64Array(N);
+ const set=i=>{if(i<n)return;const a=A[i],b=B[i];X[a]=X[i];Y[a]=Y[i];X[b]=X[i]+(V[i]?w[a]+g:0);Y[b]=Y[i]+(V[i]?0:h[a]+g);set(a);set(b)};set(root);
+ // あまりは全体に均等に配る
+ const fx=(PW+g)/(w[root]+g),fy=(PH+g)/(h[root]+g);
+ return L.map((_,i)=>({x:X[i]*fx,y:Y[i]*fy,w:(w[i]+g)*fx-g,h:(h[i]+g)*fy-g}))}
+const tidyList=()=>st.mode==='free'?st.free:[...st.items.slice(0,slots().length).filter(Boolean),...st.extra];
+function tidy(fresh){
+ const [W,H]=size(),fr=st.mode==='free',ss=fr?[]:slots(),L=[];
+ // 中身の大きさ(cw×ch)と、かたむけたときに必要な幅・高さ(bw×bh)
+ const box=(cw,ch,r)=>{const a=r*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));return {bw:cw*c+ch*s,bh:cw*s+ch*c}};
+ ss.forEach((s,i)=>{const it=st.items[i];if(!it)return;const c=it.src.c,nh=it.name?Math.min(4.6,s.h*.18):0,big=st.lay==='mix'&&i<st.big;
+  if(st.shape==='die'){const f=Math.min((s.w-DIE)/c.width,(s.h-nh-DIE)/c.height)*it.z,b=box(c.width,c.height,it.r);L.push({it,s,big,...b,cw:c.width,ch:c.height,pw:DIE,ph:DIE+(it.name?4.6:0),now:c.width*c.height*f*f})}
+  else{const A=st.shape==='circle'?1:Math.max(.7,Math.min(1.5,c.width/c.height));L.push({it,s,big,bw:A,bh:1,cw:A,ch:1,pw:0,ph:it.name?4.6:0,now:st.shape==='circle'?Math.min(s.w,s.h-nh)**2:s.w*(s.h-nh)})}});
+ for(const it of fr?st.free:st.extra){const A=it.src.c.width/it.src.c.height,sh=fshape(it),o=sh==='circle',cw=o?1:Math.min(1,A),ch=o?1:Math.min(1,1/A),d=sh==='die'?DIE:0;L.push({it,f:true,...box(cw,ch,it.r),cw,ch,pw:d,ph:d,now:cw*ch*it.s*it.s})}
+ if(!L.length)return;
+ const mid=l=>{const v=l.map(o=>o.w).sort((a,b)=>a-b);return v[v.length>>1]};
+ // 目標の大きさ。前に並べたときから変えていなければ、そのときの目標を使う(くり返しても大きさがずれていかない)
+ for(const o of L)o.w=o.it.tw&&Math.abs(o.now/o.it.ta-1)<.03?o.it.tw:o.now;
+ if(!st.custom)for(const b of [true,false]){const l=L.filter(o=>!o.f&&o.big===b);const m=l.reduce((a,o)=>a+o.now/l.length,0);for(const o of l)o.w=m}
+ else if(fresh)for(const o of L)if(!o.f&&fresh.has(o.it)){const l=L.filter(p=>!p.f&&p.big===o.big&&!fresh.has(p.it));if(l.length)o.w=mid(l)}
+ if(fresh&&fr)for(const o of L)if(fresh.has(o.it)&&!o.it.text){const l=L.filter(p=>!fresh.has(p.it)&&!p.it.text);if(l.length)o.w=mid(l)}
+ const top=Math.max(...L.map(o=>o.w));for(const o of L){o.w=Math.max(o.w,top/60);o.a=o.bw/o.bh;o.q=o.cw*o.ch/o.bh/o.bh}
+ const out=packTree(L,W-MARGIN*2,H-MARGIN*2,1.6),rect=[];let e=0;
+ L.forEach((o,i)=>{const c=out[i],it=o.it;c.x+=MARGIN;c.y+=MARGIN;const nh=!o.f&&it.name?Math.min(4.6,c.h*.18):0,f=Math.min((c.w-o.pw)/o.bw,(c.h-nh-(o.f||st.shape==='die'?o.pw:0))/o.bh);
+  if(o.f){it.s=f;it.cx=c.x+c.w/2;it.cy=c.y+c.h/2;it.ta=o.cw*o.ch*f*f}
+  else{rect.push(c);if(st.shape==='die'){it.z=Math.max(.2,f/Math.min((c.w-DIE)/o.cw,(c.h-nh-DIE)/o.ch));it.x=it.y=0;it.ta=o.cw*o.ch*f*f}
+   else{const k=c.w/o.s.w;it.x*=k;it.y*=k;it.ta=st.shape==='circle'?Math.min(c.w,c.h-nh)**2:c.w*(c.h-nh)}}
+  e+=Math.log(it.ta/o.w)/L.length});
+ for(const o of L)o.it.tw=o.w*Math.exp(e);
+ if(!fr&&rect.length){const n=ss.length,over=st.items.slice(n);if(st.lay==='mix'){st.big=L.filter(o=>o.big).length;st.small=rect.length-st.big}else st.lay=String(rect.length);
+  st.items=[...st.items.slice(0,n).filter(Boolean),...over];st.custom=rect}
+ st.sel=-1;st.onX=false;spot=null}
 
 // ---- 履歴
 const snap=()=>({...st,items:st.items.map(i=>i&&{...i}),free:st.free.map(i=>({...i})),extra:st.extra.map(i=>({...i})),custom:st.custom&&st.custom.map(c=>({...c}))});
@@ -461,10 +522,10 @@ async function put(files,where){
  const list=[...files].filter(f=>f.type.startsWith('image/')||/\.(png|jpe?g|webp|heic)$/i.test(f.name));
  if(!list.length){say('画像ファイルを選んでください。');return}
  say('読み込み中…');
- const got=[],bad=[];
+ const got=[],bad=[],fresh=new Set();
  for(const f of list){try{got.push(await load(f))}catch(e){bad.push(f.name)}}
  const n=slots().length;let over=0,first=-1;
- if(st.mode==='free'||X){const pos=dropAt||(X?spot:null);dropAt=null;target=-1;if(got.length){push();got.forEach((s,i)=>addFree(s,pos&&{x:pos.x+i*4,y:pos.y+i*4}))}}
+ if(st.mode==='free'||X){const pos=dropAt||(X?spot:null);dropAt=null;target=-1;if(got.length){push();got.forEach((s,i)=>fresh.add(addFree(s,pos&&{x:pos.x+i*4,y:pos.y+i*4})))}}
  else if(got.length){push();st.onX=false;st.sel=-1;
   for(const s of got){
    let i=target;target=-1;
@@ -473,11 +534,11 @@ async function put(files,where){
    if(st.lay==='mix')st.small=Math.max(st.small,i+1-st.big);else if(i>=+st.lay)st.lay=String(i+1);
    const nm=st.items[i]?.name||'',it=item(s);it.name=nm;
    if(st.auto){const c=removeBg(s.c,true);if(c){it.orig=s;it.src=c}}
-   st.items[i]=it;if(first<0)first=i}
+   st.items[i]=it;fresh.add(it);if(first<0)first=i}
   if(first>=0)st.sel=first}
  target=-1;spot=null;
  say([bad.length?`${bad.join('、')} は読み込めませんでした。PNGかJPEGで試してください。`:'',over?`枠は${MAX}個までなので、${over}枚が入りませんでした。`:''].join(''));
- refresh()}
+ refresh();if(st.tidy&&fresh.size){tidy(fresh);refresh()}}
 
 // ---- シールを1枚描く(中心 0,0 / 単位 mm*k)
 function silhouette(src,col,px){const k=Math.min(1,px/Math.max(src.width,src.height)),c=mk(src.width*k,src.height*k),x=c.getContext('2d');x.drawImage(src,0,0,c.width,c.height);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,c.width,c.height);return c}
@@ -485,7 +546,7 @@ function shapePath(x,sh,w,h){x.beginPath();
  if(sh==='circle')x.arc(0,0,Math.min(w,h)/2,0,7);
  else if(sh==='rect')x.rect(-w/2,-h/2,w,h);
  else x.roundRect(-w/2,-h/2,w,h,Math.min(w,h)*.14)}
-const BORDER=1.3,CUT='#b9b1bd';
+const BORDER=1.3,DIE=BORDER*2+.6,CUT='#b9b1bd';
 const cache=new Map();
 function dieSticker(it,w,h,k,keep){ // キャラの形に白フチ
  const key=[it.src.id,w.toFixed(2),h.toFixed(2),k.toFixed(3),it.z,it.r,st.line].join();
@@ -582,7 +643,7 @@ $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシ�
   fsync()}
  if(!$('ppane').hidden)$('mode-prompt').checked=true;
  $('mv').hidden=fr;$('mv').textContent=edit?'動かすのを終わる':'枠を動かす';$('mv').setAttribute('aria-pressed',edit);$('auto').hidden=fr||!st.custom;
- $('bsl').hidden=!!st.custom||!st.small||!st.big;$('rmslot').hidden=$('cpslot').hidden=isF()||st.sel<0;$('cpslot').disabled=n>=MAX;$('rmslot').disabled=n<2;
+ $('tidy').disabled=!tidyList().length;$('bsl').hidden=!!st.custom||!st.small||!st.big;$('rmslot').hidden=$('cpslot').hidden=isF()||st.sel<0;$('cpslot').disabled=n>=MAX;$('rmslot').disabled=n<2;
  zsync();if(edit)$('quick').hidden=true;draw();later()}
 
 // ---- 途中のシートをこの端末に残す(IndexedDB)
@@ -602,7 +663,7 @@ async function restore(){
    const un=i=>i?{...i,src:m.get(i.src),orig:m.get(i.orig)||null}:null;Object.assign(st,rec.st,{items:rec.items.map(un),free:(rec.free||[]).map(un),extra:(rec.extra||[]).map(un)});if(st.shape==='heart')st.shape='die';if(st.mid){st.small+=st.mid}delete st.mid; // 前にあった「中」は小に入れる
   
    for(const k of ['mode','paper','dir','shape','bg'])for(const r of document.getElementsByName(k))r.checked=r.value===st[k];
-   $('cutline').checked=st.line;$('autocut').checked=st.auto;say('前回の続きを開きました。')}
+   $('cutline').checked=st.line;$('autocut').checked=st.auto;$('autotidy').checked=st.tidy;say('前回の続きを開きました。')}
  }catch(e){}
  ready=true;refresh()}
 
@@ -620,6 +681,7 @@ const cur=()=>isF()?undefined:st.items[st.sel];
 let once='';
 const live=(id,fn)=>{$(id).addEventListener('input',e=>{const it=cur();if(!it)return;if(once!==id){push();once=id;$('undo').disabled=false}fn(it,e.target.value);draw();later()});$(id).addEventListener('change',()=>{once=''})};
 live('zoom',(it,v)=>{it.z=+v;zsync()});live('rot',(it,v)=>{it.r=+v});live('name',(it,v)=>{it.name=v});
+$('autotidy').onchange=e=>{st.tidy=e.target.checked;if(st.tidy&&tidyList().length)$('tidy').click();else later()};
 $('autocut').onchange=e=>{st.auto=e.target.checked;later()};
 const count=d=>{push();st.lay=String(+st.lay+d);if(!st.onX&&st.sel>=+st.lay)st.sel=-1;refresh()};
 $('less').onclick=()=>count(-1);$('more').onclick=()=>count(1);
@@ -698,7 +760,8 @@ function snapEdge(v,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'
  let best=v,d=1;for(const t of c)if(Math.abs(t-v)<d){d=Math.abs(t-v);best=t}return best}
 const setEdit=v=>{edit=v;st.onX=false;st.sel=-1;spot=null;fm=null;say(v?'枠をドラッグで動かせます。押した枠の上下左右にある緑のつまみで、その方向に伸び縮みします。✖で枠ごと消えます。':'');refresh()};
 $('mv').onclick=()=>setEdit(!edit);
-$('auto').onclick=()=>{push();st.custom=null;refresh();say('自動で並べ直しました。「元に戻す」で戻せます。')};
+$('tidy').onclick=()=>{push();edit=false;const e=st.mode==='free'?0:slots().length-st.items.slice(0,slots().length).filter(Boolean).length,had=st.mode!=='free'&&st.items.some(Boolean);tidy();refresh();say(`きれいに並べました。もう一度押すと、別の並びになります。${e&&had?'空の枠は片づけました。':''}「元に戻す」で戻せます。`)};
+$('auto').onclick=()=>{push();st.custom=null;refresh();say('マス目に並べ直しました。「元に戻す」で戻せます。')};
 // 枠を1つ消す。ほかの枠と画像は、その場所のまま
 const rmSlot=i=>{const n=slots().length;if(i<0||i>=n)return;if(n<2){say('枠は1つ残ります。空きの枠は印刷されないので、そのままで大丈夫です。');return}
  own();st.custom.length=n;st.custom.splice(i,1);st.items.splice(i,1);
