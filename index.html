@@ -202,6 +202,7 @@ dialog .row>*{flex:1 1 140px}
      <button type="button" id="add">画像を入れる</button>
      <button type="button" id="paste">コピー画像を貼り付け</button>
      <button type="button" id="mv" aria-pressed="false">枠を動かす</button>
+     <button type="button" id="cpslot" hidden>この枠をコピー</button>
      <button type="button" id="rmslot" hidden>この枠を消す</button>
      <button type="button" id="auto" hidden>自動で並べ直す</button>
      <button type="button" id="undo" disabled>元に戻す</button>
@@ -234,7 +235,7 @@ dialog .row>*{flex:1 1 140px}
       <label class="sl" for="zoom">絵の大きさ<input type="range" id="zoom" min="0.2" max="4" step="0.01"></label>
       <label class="sl" for="rot">かたむき<input type="range" id="rot" min="-180" max="180" step="1"></label>
       <label class="sl" for="name">名前<input type="text" id="name" maxlength="14" placeholder="なくてもOK"></label>
-      <p class="hint">上下左右の緑のつまみで、枠がその方向に伸び縮みします。右下の丸なら、たてよこ一緒に変わります。中の絵だけ変えるときは「絵の大きさ」か2本指で。枠の中でドラッグすると絵の位置、別の枠までドラッグすると入れ替え、何もない所までドラッグすると枠ごと動きます。右上の✖かDeleteキーで画像が消えます。枠ごと消すときは「この枠を消す」を押します。</p>
+      <p class="hint">上下左右の緑のつまみで、枠がその方向に伸び縮みします。右下の丸なら、たてよこ一緒に変わります。中の絵だけ変えるときは「絵の大きさ」か2本指で。枠の中でドラッグすると絵の位置、別の枠までドラッグすると入れ替え、何もない所までドラッグすると枠ごと動きます。右上の✖かDeleteキーで画像が消えます。枠ごと消すときは「この枠を消す」、同じ枠を増やすときは「この枠をコピー」(Ctrl+C → Ctrl+V でもOK)を押します。</p>
       <div class="row">
        <button type="button" id="cut">背景を消す</button>
        <button type="button" id="prev">前の場所と交換</button>
@@ -581,7 +582,7 @@ $('psize').textContent={L:'ふつうの写真と同じ大きさ。小さいシ�
   fsync()}
  if(!$('ppane').hidden)$('mode-prompt').checked=true;
  $('mv').hidden=fr;$('mv').textContent=edit?'動かすのを終わる':'枠を動かす';$('mv').setAttribute('aria-pressed',edit);$('auto').hidden=fr||!st.custom;
- $('bsl').hidden=!!st.custom||!st.small||!st.big;$('rmslot').hidden=isF()||st.sel<0;$('rmslot').disabled=n<2;
+ $('bsl').hidden=!!st.custom||!st.small||!st.big;$('rmslot').hidden=$('cpslot').hidden=isF()||st.sel<0;$('cpslot').disabled=n>=MAX;$('rmslot').disabled=n<2;
  zsync();if(edit)$('quick').hidden=true;draw();later()}
 
 // ---- 途中のシートをこの端末に残す(IndexedDB)
@@ -702,11 +703,25 @@ const rmSlot=i=>{const n=slots().length;if(i<0||i>=n)return;if(n<2){say('枠は1
  if(st.lay==='mix')st[i<st.big?'big':'small']--;else st.lay=String(n-1);
  st.sel=-1;refresh();say('枠を消しました。「元に戻す」で戻せます。')};
 $('rmslot').onclick=()=>{if(!isF())rmSlot(st.sel)};
+// 枠をコピーして増やす。大きさも中の画像も同じものを、いちばん空いている場所へ
+const SLOTCLIP='キャラパレの枠';let slotClip=null;
+const grab=i=>{const s=slots()[i];return s&&{w:s.w,h:s.h,big:i<st.big,it:st.items[i]?{...st.items[i]}:null}};
+const addSlot=c=>{const n=slots().length;if(n>=MAX){say(`枠は${MAX}個までです。`);return}
+ own();st.custom.length=n;const mix=st.lay==='mix',i=mix&&c.big?st.big:n,[W,H]=size(),w=Math.min(c.w,W),h=Math.min(c.h,H),q=newRect({w,h},st.custom);
+ while(st.items.length<i)st.items.push(null);
+ st.custom.splice(i,0,q);st.items.splice(i,0,c.it&&{...c.it});
+ if(mix)st[c.big?'big':'small']++;else st.lay=String(n+1);
+ q.x=snapTo(q.x,w,'x',i,2.5);q.y=snapTo(q.y,h,'y',i,2.5);inPaper(q);
+ const hit=st.custom.some((o,j)=>j!==i&&Math.min(o.x+o.w,q.x+w)-Math.max(o.x,q.x)>1&&Math.min(o.y+o.h,q.y+h)-Math.max(o.y,q.y)>1);
+ spot=null;st.onX=false;st.sel=i;refresh();say(hit?'枠を増やしました。空きが足りないので、ほかの枠に重なっています。「枠を動かす」で動かすか、つまみで小さくしてください。':'同じ枠を増やしました。「元に戻す」で戻せます。')};
+$('cpslot').onclick=()=>{const c=!isF()&&grab(st.sel);if(c)addSlot(c)};
+addEventListener('copy',e=>{if($('dlg').open||!$('ppane').hidden||isF()||st.sel<0||e.target.matches?.('input[type=text]')||String(getSelection()))return;
+ const c=grab(st.sel);if(!c)return;slotClip=c;e.clipboardData.setData('text/plain',SLOTCLIP);e.preventDefault();say('枠をコピーしました。Ctrl+V で増やせます。')});
 const own=()=>{push();$('undo').disabled=false;if(!st.custom)st.custom=slots().map(s=>({...s}))};
 // ほかの枠のはしや紙の余白に近づいたら、ぴったりそろえる
-function snapTo(v,len,axis,skip){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[[MARGIN,0],[P-MARGIN,len],[P/2,len/2]];
+function snapTo(v,len,axis,skip,near=1){const P=size()[axis==='x'?0:1],L=axis==='x'?'w':'h',c=[[MARGIN,0],[P-MARGIN,len],[P/2,len/2]];
  st.custom.slice(0,slots().length).forEach((o,i)=>{if(i===skip)return;const a=o[axis],b=a+o[L];c.push([a,0],[b,len],[b+GAP,0],[a-GAP,len],[(a+b)/2,len/2])});
- let best=v,d=1;for(const [t,off] of c)if(Math.abs(t-off-v)<d){d=Math.abs(t-off-v);best=t-off}return best}
+ let best=v,d=near;for(const [t,off] of c)if(Math.abs(t-off-v)<d){d=Math.abs(t-off-v);best=t-off}return best}
 const inPaper=c=>{const [W,H]=size();c.x=Math.max(0,Math.min(W-c.w,c.x));c.y=Math.max(0,Math.min(H-c.h,c.y))};
 cv.addEventListener('pointerdown',e=>{const p=at(e.clientX,e.clientY),dot=!isF()&&onDot(p);
  if(!edit&&!fm&&(!dot||e.button||gz||gp.size||drag||xd||xhit(p)))return;
@@ -806,7 +821,8 @@ addEventListener('dragover',e=>{e.preventDefault();desk.classList.add('over')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)desk.classList.remove('over')});
 addEventListener('drop',e=>{e.preventDefault();desk.classList.remove('over');if(e.dataTransfer.files.length){target=-1;dropAt=null;let w;if(e.target===cv){const p=at(e.clientX,e.clientY);if(st.mode==='free')dropAt=p;else if(p.i>=0){target=p.i;w='grid'}else if(e.dataTransfer.files.length===1){dropAt=p;w='x'}else w='grid'}put(e.dataTransfer.files,w)}});
 const pasteIn=f=>{target=emptySel();return put(f)};
-addEventListener('paste',e=>{const f=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(f.length&&!(e.target.matches?.('input[type=text]')&&e.clipboardData.types.includes('text/plain'))){e.preventDefault();pasteIn(f)}else if(!e.target.matches?.('input[type=text]'))say('コピーされた画像が見つかりません。画像をコピーしてから貼り付けてください。')});
+addEventListener('paste',e=>{if(slotClip&&st.mode==='grid'&&$('ppane').hidden&&!$('dlg').open&&!e.target.matches?.('input[type=text]')&&e.clipboardData.getData('text/plain')===SLOTCLIP){e.preventDefault();addSlot(slotClip);return}
+ const f=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(f.length&&!(e.target.matches?.('input[type=text]')&&e.clipboardData.types.includes('text/plain'))){e.preventDefault();pasteIn(f)}else if(!e.target.matches?.('input[type=text]'))say('コピーされた画像が見つかりません。画像をコピーしてから貼り付けてください。')});
 $('paste').onclick=async()=>{
  if(!navigator.clipboard?.read){say('このブラウザではボタンが使えません。Ctrl+V で貼り付けてください。');return}
  let list;try{list=await navigator.clipboard.read()}catch(e){say('貼り付けが許可されませんでした。パソコンなら Ctrl+V でも貼り付けられます。');return}
